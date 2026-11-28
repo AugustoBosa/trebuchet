@@ -1,4 +1,6 @@
-# Laboratório de Trebuchets
+# Laboratório de Trebuchets: simulador de trebuchet online
+
+> **In English:** Free online trebuchet simulator and calculator. 14 machine types (fixed and hinged counterweight, floating arm, MURLIN, F2K, FAKA, Fiffer and more), custom rigid-body physics in 2D and 3D, sling with mass, range optimizer and structural check with real materials. Validated against published measurements. Runs in the browser, no server. Interface in Brazilian Portuguese.
 
 Simulador de trebuchets no navegador (Vite + TypeScript, sem servidor): 14 tipos de máquina, solver de corpos rígidos próprio em 2D e 3D, otimizador, editor livre e verificação estrutural com materiais brasileiros.
 
