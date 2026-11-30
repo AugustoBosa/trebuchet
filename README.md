@@ -12,7 +12,7 @@ npm test         # vitest
 npm run build    # tsc + vite build
 ```
 
-Requires Node 20.19+ or 22.12+ (Vite 8 requirement; CI uses 22). On Windows, `atalhos/abrir.vbs` starts the server hidden on port 5190 (with `--host`, to open on a phone on the same network) and opens the browser with a double click; `atalhos/parar-servidor.vbs` stops it.
+Requires Node 20.19+ or 22.12+ (Vite 8 requirement; CI uses 22).
 
 ## What's inside
 
@@ -24,7 +24,7 @@ Requires Node 20.19+ or 22.12+ (Vite 8 requirement; CI uses 22). On Windows, `at
 
 ## Validation
 
-The physics was checked against external sources, and the tests lock in the numbers (see `CHANGELOG.md`):
+The physics was checked against external sources, and the tests lock in the numbers:
 
 | Machine | Source | Result |
 |---|---|---|
@@ -34,10 +34,8 @@ The physics was checked against external sources, and the tests lock in the numb
 
 Known limit: with friction and air and a massless sling, the rigid body lands 13–18% above Horsdal's field shots, the same gap the paper finds in its own ab initio calculation. Flexible frame, inertia uncertainty and beam bending were tested and do not explain it (all < 3%). The gap is in release speed; a pouch + ropes of ~85 g (mass not published) closes 4 of the 5 measurements, but the tests stay without it. Nothing was tuned to close the gap.
 
-Known gap: only the hinged counterweight and the Fiffer have external validation. For the other 12 types no measured, published machine (with masses, geometry and range) was found; they rely on energy conservation, 2D = 3D equality and consistency tests. The walking arm, VLR, Merlin and BAKA were researched and closed as not validatable (see `CHANGELOG.md`).
+Known gap: only the hinged counterweight and the Fiffer have external validation. For the other 12 types no measured, published machine (with masses, geometry and range) was found; they rely on energy conservation, 2D = 3D equality and consistency tests. The walking arm, VLR, Merlin and BAKA were researched and closed as not validatable.
 
 ## Structure
 
 `src/physics` (planar solver) · `src/physics3d` (3D solver) · `src/presets.ts` (the types) · `src/optimize.ts` (optimizer) · `src/structure.ts`, `src/parts.ts`, `src/materials.ts` (parts and checks) · `src/main.ts` (interface) · `test/` (tests).
-
-Decision history, and what was left out and why, are in `CHANGELOG.md` (Portuguese).

@@ -4,3 +4,18 @@ dist/
 .claude/settings.local.json
 atalhos/servidor.log
 *.lnk
+
+# interno (não publicar)
+CLAUDE.md
+DESIGN.md
+PRODUCT.md
+RETOMAR.md
+CHANGELOG.md
+.claude/
+.impeccable/
+.obsidian/
+graphify-out/
+docs/
+wiki/
+workflow/
+atalhos/
