@@ -48,3 +48,13 @@ Known gap: only the hinged counterweight and the Fiffer have external validation
 ## Structure
 
 `src/physics` (planar solver) · `src/physics3d` (3D solver) · `src/presets.ts` (the types) · `src/optimize.ts` (optimizer) · `src/structure.ts`, `src/parts.ts`, `src/materials.ts` (parts and checks) · `src/assembly.ts` (extra parts) · `src/frame.ts` (frame) · `src/fea/` (finite elements) · `src/bom.ts`, `src/sheet.ts`, `src/dxf.ts` (parts list, drawing sheet, DXF) · `src/solids.ts` (part shapes) · `src/render.ts` (2D) · `src/render3d.ts`, `src/stage3d.ts`, `src/materials3d.ts` (3D) · `src/main.ts`, `src/app/` (interface) · `src/i18n.ts`, `src/locales/` (languages) · `test/` (tests).
+
+## Status and ideas for the future
+
+Finished on 25 December 2026. The site stays online; there is no date for what follows.
+
+- **Not checked outside the browser:** the DXF in a CAD program, the drawing sheet printed to PDF, the glb/stl in another 3D program, and the interface on a physical phone (only at phone size on a computer).
+- **Validation:** find measured and published machines for the 12 types that have none.
+- **Design criterion:** ready-made machines that also meet the timber and steel design codes, not only the ultimate strength.
+- **Translations:** a review by native speakers (es, fr, de, it).
+- **Left out on purpose:** STEP and IFC export (they need a CAD kernel of several MB), bending of every part during the motion, and contact between parts in the finite element analysis.

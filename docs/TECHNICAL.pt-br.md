@@ -48,3 +48,13 @@ Gap conhecido: só o articulado e o Fiffer têm validação externa. Para os out
 ## Estrutura
 
 `src/physics` (solver plano) · `src/physics3d` (solver 3D) · `src/presets.ts` (os tipos) · `src/optimize.ts` (otimizador) · `src/structure.ts`, `src/parts.ts`, `src/materials.ts` (peças e verificação) · `src/assembly.ts` (peças a mais) · `src/frame.ts` (pórtico) · `src/fea/` (elementos finitos) · `src/bom.ts`, `src/sheet.ts`, `src/dxf.ts` (lista de materiais, prancha, DXF) · `src/solids.ts` (forma das peças) · `src/render.ts` (2D) · `src/render3d.ts`, `src/stage3d.ts`, `src/materials3d.ts` (3D) · `src/main.ts`, `src/app/` (interface) · `src/i18n.ts`, `src/locales/` (idiomas) · `test/` (testes).
+
+## Situação e ideias para o futuro
+
+Finalizado em 25 de dezembro de 2026. O site continua no ar; não há data para o que segue.
+
+- **Não conferido fora do navegador:** o DXF num programa de CAD, a prancha impressa em PDF, o glb/stl em outro programa 3D e a interface num celular de verdade (só no tamanho de celular, no computador).
+- **Validação:** achar máquinas medidas e publicadas para os 12 tipos que não têm nenhuma.
+- **Critério de projeto:** máquinas prontas que atendam também às normas de madeira e aço, não só à ruptura.
+- **Traduções:** revisão por falantes nativos (es, fr, de, it).
+- **Fora de propósito:** exportar STEP e IFC (pedem um núcleo CAD de vários MB), flexão de todas as peças durante o movimento e contato entre peças nos elementos finitos.
