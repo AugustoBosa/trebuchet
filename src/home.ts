@@ -32,8 +32,8 @@ document.body.insertAdjacentHTML('beforeend', `
 <header class="site"><a class="logo" href="./">${name}</a><nav aria-label="${tr('Páginas', 'Pages')}"><a href="./" aria-current="page">${tr('Início', 'Home')}</a><a href="./lab.html">${tr('Simulador', 'Simulator')}</a><a href="./learn.html">${tr('Guia', 'Guide')}</a></nav><span id="lang"></span></header>
 <main>
   <section class="hero"><canvas class="fill" id="shot" role="img" aria-label="${tr('Trebuchet de contrapeso articulado disparando, com as posições do braço ao longo do tiro', 'Hinged counterweight trebuchet firing, with the positions of the arm along the shot')}"></canvas>
-    <div><h1>${tr('Veja se quebra antes de cortar a madeira.', 'See if it breaks before you cut the wood.')}</h1>
-      <p>${tr('Monte seu trebuchet, dispare e confira cada peça. Quando ele aguentar na simulação, imprima a prancha com as medidas.', 'Put your trebuchet together, fire it and check every part. Once it holds in the simulation, print the sheet with the dimensions.')}</p>
+    <div><h1>${tr('Dispare e veja até onde a pedra voa.', 'Fire it and see how far the stone flies.')}</h1>
+      <p>${tr('Brinque com 14 máquinas: mude o peso, o braço e a funda, atire de novo e descubra o que lança mais longe e o que quebra. Quer construir uma de verdade? O projeto com as medidas também sai daqui.', 'Play with 14 machines: change the weight, the arm and the sling, fire again and find out what throws farther and what breaks. Want to build one for real? The plans come out too.')}</p>
       <div class="acts"><a class="btn go big" href="./lab.html">${tr('Abrir o simulador', 'Open the simulator')}</a><a class="btn big" href="./learn.html">${tr('Como funciona', 'How it works')}</a></div></div>
   </section>
   <section class="band"><h2>${tr('14 máquinas, na mesma escala', '14 machines, at the same scale')}</h2>
