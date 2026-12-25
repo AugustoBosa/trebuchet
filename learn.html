@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="theme-color" content="#131518" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)" />
-  <title>A Física do Trebuchet</title>
-  <meta name="description" content="Como funciona um trebuchet: do contrapeso à funda, as equações de Lagrange, o voo com ar, a otimização e o tiro em 3D, com gráficos calculados pelo mesmo simulador do laboratório." />
+  <title>Guia do Laboratório de Trebuchets</title>
+  <meta name="description" content="Guia do trebuchet por temas: o primeiro tiro, como construir com segurança, como lançar mais longe e a física por trás, com figuras calculadas pelo simulador." />
   <script>
     // another language: hide the Portuguese text until learn.ts swaps it (or gives up)
     try {
@@ -18,52 +18,59 @@
   </script>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/src/theme.css" />
+  <link rel="stylesheet" href="/src/site.css" />
   <style>
     :root { --good: var(--ok); --bad: var(--danger); }
     .swap body { visibility: hidden; }
-    * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
-    body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.65 var(--font-read); }
+    body { font: 17px/1.65 var(--font-read); }
     h1, h2, h3 { font-family: var(--font-ui); letter-spacing: -.015em; text-wrap: balance; scroll-margin-top: 16px; }
     p, li { text-wrap: pretty; }
 
     /* page shell: sticky index on the left, content uses the remaining width */
-    .shell { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 40px; max-width: 1760px; margin: auto; padding: 0 28px; }
-    .toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow: auto; padding: 24px 0; font: 14px/1.35 var(--font-ui); }
-    .toc a { display: block; padding: 5px 10px; border-left: 2px solid var(--line); color: var(--muted); text-decoration: none; }
-    .toc a:hover { color: var(--ink); }
-    .toc a[aria-current] { color: var(--ink); border-left-color: var(--accent); font-weight: 600; }
-    .toc .back { border: 0; padding: 0 0 14px; color: var(--accent); font-weight: 600; }
-    .toc h2 { font: 600 11px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; border: 0; padding: 0; }
-    .toc .sub a { font-size: 13px; padding-left: 20px; }
-    .lang { position: absolute; top: 14px; right: 0; }
-    main { position: relative; min-width: 0; padding-bottom: 96px; }
+    .shell { display: grid; grid-template-columns: 272px minmax(0, 1fr); }
+    .toc { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 22px 16px 32px 24px; border-right: 1px solid var(--line); font: 15px/1.35 var(--font-ui); }
+    .toc a { display: block; padding: 6px 8px; border-radius: 5px; color: var(--muted); text-decoration: none; }
+    .toc a:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, transparent); }
+    .toc a[aria-current] { color: var(--on-accent); background: var(--accent); font-weight: 600; }
+    .toc b { display: block; margin: 18px 8px 4px; }
+    .toc .sub a { font-size: 14px; padding: 4px 8px 4px 22px; }
+    main { min-width: 0; padding: 44px clamp(24px, 5vw, 80px) 88px; }
+    h1 { font-size: clamp(34px, 3.6vw, 52px); font-weight: 700; font-stretch: 85%; line-height: 1.08; letter-spacing: -.03em; margin: 0 0 20px; }
+    .lede { font-size: 20px; line-height: 1.5; color: var(--muted); margin: 0; max-width: 60ch; }
 
-    .hero { padding: 60px 0 8px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; align-items: center; }
-    h1 { font-size: clamp(32px, 4vw, 52px); line-height: 1.1; margin: 0 0 12px; }
-    .lede { font-size: 22px; color: var(--muted); margin: 0; max-width: 40ch; }
-    .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 22px; font-family: var(--font-ui); }
-    .fact { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; background: var(--panel); }
-    .fact b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; line-height: 1.1; }
-    .fact span { font-size: 12px; line-height: 1.35; color: var(--muted); display: block; }
+    .chapters { display: grid; gap: 44px; margin-top: 40px; font: 16px/1.45 var(--font-ui); }
+    .chapters section { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 2.4fr); gap: 12px 40px; border-top: 1.5px solid var(--ink); padding-top: 18px; }
+    .chapters h2 { margin: 0; font-size: 26px; font-stretch: 85%; line-height: 1.1; }
+    .chapters p { margin: 8px 0 0; color: var(--muted); }
+    .chapters ul { margin: 0; padding: 0; list-style: none; }
+    .chapters li { margin: 0; border-bottom: 1px solid var(--line); }
+    .chapters li:last-child { border: 0; }
+    .chapters li a { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 4px 24px; padding: 11px 6px; color: var(--ink); text-decoration: none; }
+    .chapters li a:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+    .chapters strong { font-weight: 600; }
+    .chapters li span { color: var(--muted); }
+    .refs { margin: 36px 0 0; font-family: var(--font-ui); }
+    .next { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 48px; }
 
+    .sec { scroll-margin-top: 100vh; } /* a chapter opened by its link starts at the top of the page */
     /* a section = heading + text column + figure column */
-    .sec { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 48px; border-top: 1px solid var(--line); margin-top: 56px; padding-top: 28px; }
-    .sec > h2 { grid-column: 1 / -1; font-size: 30px; margin: 0 0 8px; }
-    .sec h3 { font-size: 20px; margin: 24px 0 4px; }
+    .sec { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 48px; }
+    .sec > h1 { grid-column: 1 / -1; }
+    .sec h2 { font-size: 22px; line-height: 1.2; margin: 28px 0 4px; }
+    .txt > :first-child { margin-top: 0; }
     .txt { max-width: 74ch; }
     .fig { align-self: start; position: sticky; top: 16px; }
     .full { grid-column: 1 / -1; }
     .cols2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; }
     .tex { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
-    .note { font: 15px/1.5 var(--font-ui); color: var(--muted); border-left: 3px solid var(--line); padding-left: 12px; }
+    .note { font: 15px/1.5 var(--font-ui); color: var(--muted); }
     table { border-collapse: collapse; width: 100%; font: 15px/1.4 var(--font-ui); }
     td, th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
     ol li, ul li { margin: 6px 0; }
 
     figure { margin: 0; }
     figcaption { font: 13px/1.4 var(--font-ui); color: var(--muted); margin-top: 6px; }
-    .svg { width: 100%; height: auto; display: block; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+    .svg { width: 100%; height: auto; display: block; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
     .svg text { font: 12px var(--font-ui); fill: var(--ink); }
     .svg .m { fill: var(--muted); }
     .svg .ln { stroke: var(--ink); stroke-width: 4; stroke-linecap: round; fill: none; }
@@ -74,7 +81,7 @@
     .svg .box { fill: var(--panel); stroke: var(--ink); stroke-width: 2; }
     .svg .dot { fill: var(--bg); stroke: var(--accent); stroke-width: 2; }
 
-    .mini, .compare, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px; font: 14px var(--font-ui); }
+    .mini, .compare, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 12px; font: 14px var(--font-ui); }
     .mini canvas, .panel canvas { width: 100%; display: block; border-radius: 6px; margin-bottom: 8px; }
     .mini canvas.m { cursor: pointer; }
     .ctl { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 4px 16px; }
@@ -89,7 +96,7 @@
     .track div { background: var(--series-1); height: 100%; border-radius: 4px; transition: width .3s; }
 
     .story { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; }
-    .story figure { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+    .story figure { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 8px; }
     .story canvas { width: 100%; display: block; }
     .story b { font: 600 13px var(--font-ui); }
 
@@ -97,57 +104,184 @@
     .models { grid-column: 1 / -1; }
     .model { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 4px 48px; border-top: 1px solid var(--line); margin-top: 40px; padding-top: 24px; }
     .model > header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
-    .model h3 { margin: 0; font-size: 26px; }
+    .model h2 { margin: 0; font-size: 26px; }
+    .live { border: 1.5px solid var(--ink); background: var(--raised); }
+    .live canvas { width: 100%; display: block; }
+    .live figcaption { display: grid; gap: 12px; margin: 0; padding: 14px 16px 16px; border-top: 1px solid var(--line); }
+    .live p { margin: 0; font: 700 18px/1.3 var(--font-ui); color: var(--ink); } .live .fail { color: var(--danger); } .live .warn { color: var(--warn); } .live .ok { color: var(--ok); }
+    .seg { display: flex; flex-wrap: wrap; border: 1px solid var(--field); border-radius: var(--r); overflow: hidden; }
+    .seg button { flex: 1; min-height: 40px; padding: 0 10px; border: 0; background: none; color: var(--ink); font: 600 15px var(--font-ui); white-space: nowrap; cursor: pointer; }
+    .seg button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+    .seg button[aria-pressed=true] { background: var(--ink); color: var(--bg); }
+    .seg button:focus-visible { outline-offset: -3px; }
+    kbd { font: 600 14px var(--font-ui); border: 1px solid var(--field); border-radius: 4px; padding: 1px 7px; white-space: nowrap; }
     .chip { font: 12px var(--font-ui); color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; }
     .model .txt p { margin-top: 0; }
     .pc { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font: 14px/1.45 var(--font-ui); }
-    .pc > div { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
-    .pc h4 { margin: 0 0 4px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
-    .pc .pro h4 { color: var(--good); }
-    .pc .con h4 { color: var(--bad); }
+    .pc > div { border: 1px solid var(--line); border-radius: var(--r); padding: 8px 12px; }
+    .pc h3 { margin: 0 0 4px; font-size: 15px; letter-spacing: 0; }
+    .pc .pro h3 { color: var(--good); }
+    .pc .con h3 { color: var(--bad); }
     .pc ul { margin: 0; padding-left: 18px; }
     .open { display: inline-block; margin-top: 12px; font: 600 14px var(--font-ui); }
 
-    @media (pointer: coarse) { .ctl input[type=range] { min-height: 32px; } .toc a { padding: 10px; } }
+    @media (pointer: coarse) { .ctl input[type=range] { min-height: 32px; } .toc a { padding: 10px 8px; } }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
     @media (max-width: 1180px) {
-      .shell { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 16px; }
-      .toc { position: sticky; z-index: 2; max-height: none; display: flex; gap: 6px; overflow-x: auto; padding: 10px 0; background: var(--bg); border-bottom: 1px solid var(--line); white-space: nowrap; }
-      .toc a { border: 1px solid var(--line); border-radius: 99px; padding: 4px 12px; }
-      .toc a[aria-current] { border-color: var(--accent); }
-      .toc h2, .toc .sub { display: none; }
-      .hero, .sec, .model { grid-template-columns: minmax(0, 1fr); }
+      .shell { grid-template-columns: minmax(0, 1fr); }
+      .toc { position: static; height: auto; padding: 10px 14px 0; border: 0; } /* the way back; the themes are the list itself */
+      .toc > :not(:first-child), body:not(.reading) .toc { display: none; }
+      .toc a { padding: 10px 6px; color: var(--accent); font-weight: 600; }
+      main { padding: 20px 20px 64px; }
+      .chapters section { grid-template-columns: minmax(0, 1fr); }
+      .sec, .model { grid-template-columns: minmax(0, 1fr); }
       .fig { position: static; margin: 12px 0 8px; }
       .cols2 { grid-template-columns: minmax(0, 1fr); }
     }
-    @media (max-width: 600px) { td, th { hyphens: auto; overflow-wrap: anywhere; padding-inline: 5px; } .bar { grid-template-columns: 1fr; } .bar span:last-child { grid-column: 1; } .pc { grid-template-columns: 1fr; } .lede { font-size: 19px; } }
+    @media (max-width: 600px) { td, th { hyphens: auto; overflow-wrap: anywhere; padding-inline: 5px; } .bar { grid-template-columns: 1fr; } .bar span:last-child { grid-column: 1; } .pc { grid-template-columns: 1fr; } .lede { font-size: 18px; } .chapters li a { grid-template-columns: minmax(0, 1fr); } }
   </style>
 </head>
 <body>
+<header class="site"><a data-t="nav.1" class="logo" href="./">Laboratório de Trebuchets</a><nav data-ta="nav.2" aria-label="Páginas"><a data-t="nav.3" href="./">Início</a><a data-t="nav.4" href="./lab.html">Simulador</a><a data-t="nav.5" href="./learn.html" aria-current="page">Guia</a></nav><span id="lang"></span></header>
 <div class="shell">
-  <nav class="toc" id="toc" data-ta="topo.1" aria-label="Índice"><a data-t="topo.2" class="back" href="./">← Laboratório</a></nav>
+  <nav class="toc" id="toc" data-ta="nav.6" aria-label="Temas do guia"></nav>
 
   <main>
-    <span id="lang"></span>
-    <header class="hero">
-      <div>
-        <h1 data-t="topo.3">A física do trebuchet</h1>
-        <p data-t="topo.4" class="lede">Como uma alavanca, uma corda e uma pedra pesada transformam altura em alcance, e por que levou mil anos para acertar o projeto.</p>
-        <div class="facts">
-          <div class="fact"><b data-t="topo.5">14 modelos</b><span data-t="topo.6">simulados no laboratório</span></div>
-          <div class="fact"><b data-t="topo.7">400 m</b><span data-t="topo.8">teto ideal com M/m = 100 e queda de 2 m</span></div>
-          <div class="fact"><b data-t="topo.9">~56 %</b><span data-t="topo.10">eficiência do contrapeso fixo padrão</span></div>
-          <div class="fact"><b data-t="topo.11">0,1 ms</b><span data-t="topo.12">passo de integração Runge–Kutta</span></div>
-        </div>
+    <div id="indice">
+      <h1 data-t="indice.1">Guia</h1>
+      <p data-t="indice.2" class="lede">Escolha um tema. As figuras usam o mesmo motor do simulador: mexa nelas e veja o tiro mudar.</p>
+      <div class="chapters">
+        <section id="comecar"><div><h2 data-t="indice.3">Começar</h2><p data-t="indice.4">O primeiro tiro em poucos minutos.</p></div><ul>
+          <li><a href="#tela"><strong></strong><span data-t="indice.5">O que há em cada área e os atalhos.</span></a></li>
+          <li><a href="#tiro"><strong></strong><span data-t="indice.6">Escolha uma máquina, dispare e leia o resultado.</span></a></li>
+          <li><a href="#faq"><strong></strong><span data-t="indice.7">Precisão, segurança, arquivos e link.</span></a></li>
+        </ul></section>
+        <section id="construir"><div><h2 data-t="indice.8">Construir</h2><p data-t="indice.9">Medidas, madeira e segurança para fazer de verdade.</p></div><ul>
+          <li><a href="#braco"><strong></strong><span data-t="indice.10">Como ler o fator de segurança e escolher a bitola.</span></a></li>
+          <li><a href="#ruptura"><strong></strong><span data-t="indice.11">O que acontece no tiro depois da trinca.</span></a></li>
+          <li><a href="#elementos"><strong></strong><span data-t="indice.12">Elementos finitos em volta do furo do eixo.</span></a></li>
+          <li><a href="#papel"><strong></strong><span data-t="indice.13">Do projeto ao papel e ao corte.</span></a></li>
+        </ul></section>
+        <section id="longe"><div><h2 data-t="indice.14">Lançar mais longe</h2><p data-t="indice.15">O que mudar primeiro, e por quê.</p></div><ul>
+          <li><a href="#variaveis"><strong></strong><span data-t="indice.16">Pesos, braços, funda e ângulo de soltura.</span></a></li>
+          <li><a href="#otimizacao"><strong></strong><span data-t="indice.17">Deixe o computador procurar as medidas.</span></a></li>
+          <li><a href="#modelos"><strong></strong><span data-t="indice.18">Os 14 modelos comparados.</span></a></li>
+        </ul></section>
+        <section id="fisica"><div><h2 data-t="indice.19">Entender a física</h2><p data-t="indice.20">Da alavanca às equações.</p></div><ul>
+          <li><a href="#historia"><strong></strong><span data-t="indice.21">De onde veio o trebuchet.</span></a></li>
+          <li><a href="#principio"><strong></strong><span data-t="indice.22">O princípio da máquina.</span></a></li>
+          <li><a href="#fases"><strong></strong><span data-t="indice.23">Da calha à soltura, quadro a quadro.</span></a></li>
+          <li><a href="#lagrange"><strong></strong><span data-t="indice.24">Lagrange, passo a passo.</span></a></li>
+          <li><a href="#voo"><strong></strong><span data-t="indice.25">Quanto a resistência do ar tira do alcance.</span></a></li>
+          <li><a href="#articulado"><strong></strong><span data-t="indice.26">O contrapeso que cai quase reto.</span></a></li>
+          <li><a href="#tresd"><strong></strong><span data-t="indice.27">Vento lateral, mira e dispersão.</span></a></li>
+        </ul></section>
       </div>
-      <figure>
+      <p class="refs"><a data-t="indice.28" href="#referencias">Referências e validação</a></p>
+    </div>
+
+    <section class="sec" id="tela">
+      <h1 data-t="tela.1">A tela</h1>
+      <div class="txt">
+        <p data-t="tela.2">O simulador tem três modos, escolhidos no alto da tela:</p>
+        <ul>
+          <li data-t="tela.3"><b>Modelar:</b> a máquina fica parada e você muda peças, medidas e materiais.</li>
+          <li data-t="tela.4"><b>Simular:</b> o tiro inteiro, com a máquina em cima e o voo em escala embaixo.</li>
+          <li data-t="tela.5"><b>Otimizar:</b> o computador procura as melhores medidas para você.</li>
+        </ul>
+        <h2 data-t="tela.6">Os números das peças</h2>
+        <p data-t="tela.7">Cada peça tem um número de ordem, igual na lista e no desenho. O número colorido à direita é o fator de segurança: vermelho quebra (menos de 1), amarelo tem pouca folga (de 1 a 2) e verde tem folga de 2 ou mais.</p>
+        <p data-t="tela.8">No celular, a lista, a ficha e os gráficos viram botões abaixo do desenho.</p>
+      </div>
+      <div class="fig">
+        <svg class="svg" viewBox="0 0 560 330" role="img" data-ta="tela.16" aria-label="Esquema da tela no modo Modelar: lista de peças à esquerda, desenho no centro, ficha da peça à direita e linha do tempo embaixo">
+          <path class="th" d="M1 40H559M1 280H559M130 40V280M410 40V280"/>
+          <text data-t="tela.17" x="16" y="26">Máquina e modos</text>
+          <text data-t="tela.18" x="16" y="66">Peças</text>
+          <text data-t="tela.19" x="270" y="66" text-anchor="middle">Desenho 2D ou 3D</text>
+          <text data-t="tela.20" x="426" y="66">Ficha</text>
+          <text data-t="tela.21" x="80" y="311">Disparar e linha do tempo</text>
+          <circle class="ac" cx="28" cy="96" r="9"/><circle class="dot" cx="28" cy="124" r="9"/><circle class="dot" cx="28" cy="152" r="9"/><circle class="dot" cx="28" cy="180" r="9"/>
+          <path class="th" d="M46 96H112M46 124H100M46 152H108M46 180H92M426 92H540M426 112H510"/>
+          <path class="acs" d="M426 134H544V162H426Z"/><path class="th" d="M426 190H544M426 218H544"/>
+          <path class="ln" d="M176 238L318 132"/><path class="th" d="M246 252L286 156L326 252"/><rect class="box" x="302" y="136" width="34" height="32"/><path class="th" d="M150 253H390"/>
+          <rect class="ac" x="16" y="296" width="50" height="22" rx="4"/>
+        </svg>
+        <h2 data-t="tela.9">Atalhos</h2>
+        <table><tr><td><kbd>1 2 3</kbd></td><td data-t="tela.10">Modelar, Simular, Otimizar</td></tr><tr><td><kbd data-t="tela.11">Espaço</kbd></td><td data-t="tela.12">Disparar ou pausar</td></tr><tr><td><kbd>Ctrl K</kbd></td><td data-t="tela.13">Buscar qualquer comando, peça ou medida</td></tr><tr><td><kbd>Ctrl Z</kbd></td><td data-t="tela.14">Desfazer</td></tr><tr><td><kbd>Ctrl S</kbd></td><td data-t="tela.15">Salvar neste navegador</td></tr></table>
+      </div>
+    </section>
+
+    <section class="sec" id="tiro">
+      <h1 data-t="tiro.1">Seu primeiro tiro</h1>
+      <div class="txt">
+        <ol>
+          <li data-t="tiro.2"><a href="./lab.html?kind=hinged">Abra o contrapeso articulado</a>. É o trebuchet medieval clássico e já vem com medidas que funcionam.</li>
+          <li data-t="tiro.3">Clique em <b>Disparar</b>. O tiro passa em câmera lenta; arraste sobre o voo para parar em qualquer instante.</li>
+          <li data-t="tiro.4">Leia o resultado: o <b>alcance</b> é a distância até a queda, e a <b>eficiência</b> é a parte da energia do contrapeso que chegou à pedra.</li>
+          <li data-t="tiro.5">Clique em <b>Ver com a quebra</b>. Com a madeira padrão, o braço parte antes da soltura.</li>
+          <li data-t="tiro.6">Vá para <b>Modelar</b>, escolha uma seção maior para o braço e dispare de novo.</li>
+        </ol>
+      </div>
+      <figure class="fig">
         <div class="mini" data-kind="hinged" data-fields="slingLength,releaseDeg" data-chart></div>
-        <figcaption data-t="topo.13">Contrapeso articulado em câmera lenta. Mude a funda ou o ângulo e solte o slider para ver o disparo de novo.</figcaption>
+        <figcaption data-t="tiro.7">Contrapeso articulado em câmera lenta. Mude a funda ou o ângulo e solte o controle para ver o disparo de novo.</figcaption>
       </figure>
-    </header>
+    </section>
+
+    <section class="sec" id="faq">
+      <h1 data-t="faq.1">Perguntas frequentes</h1>
+      <div class="txt">
+        <h2 data-t="faq.2">Posso confiar nos números?</h2>
+        <p data-t="faq.3">O movimento foi conferido contra uma máquina real com sensores, e os detalhes estão em <a href="#referencias">Referências e validação</a>. Nos tiros de campo, o alcance real ficou menor do que o calculado: conte com 13 a 18% a mais na tela.</p>
+        <h2 data-t="faq.4">Posso construir só com isto?</h2>
+        <p data-t="faq.5">Use como estudo. A madeira de verdade tem nós, umidade e defeitos que o cálculo não vê. Antes de construir, peça a um engenheiro para rever o projeto, e mantenha todos longe da máquina armada.</p>
+        <h2 data-t="faq.6">Onde meu projeto fica salvo?</h2>
+        <p data-t="faq.7">No seu navegador, neste aparelho. Se você limpar os dados do navegador, ele some. Para guardar uma cópia, abra <b>Projeto</b> e use <b>Exportar JSON</b>.</p>
+        <h2 data-t="faq.8">Como mando o projeto para alguém?</h2>
+        <p data-t="faq.9">Em <b>Projeto</b>, use <b>Copiar link</b>. O link leva o projeto inteiro dentro dele; nada passa por um servidor.</p>
+        <h2 data-t="faq.10">Posso inventar uma máquina?</h2>
+        <p data-t="faq.11">Sim. Em Modelar, acrescente barras, massas, cordas e cargas a uma máquina pronta. Para mudar as ligações, use <b>Copiar para o editor livre</b>.</p>
+      </div>
+    </section>
+
+    <section class="sec" id="braco">
+      <h1 data-t="braco.1">O braço aguenta?</h1>
+      <div class="txt">
+        <p data-t="braco.2" class="lede">O fator de segurança diz quantas vezes a peça é mais forte do que o tiro exige. Abaixo de 1, ela quebra.</p>
+        <p data-t="braco.3">O braço é uma viga apoiada no eixo. O contrapeso puxa de um lado, a funda do outro, e a madeira dobra mais justamente onde passa o eixo. É ali que ele parte.</p>
+        <p data-t="braco.4">Escolha uma bitola na figura. Deixar o braço mais <b>alto</b> ajuda muito mais do que deixá-lo mais largo: a de 6 × 16 cm tem quase a mesma madeira da de 9,6 × 9,6 cm e aguenta 1,7 vez mais.</p>
+        <h2 data-t="braco.5">O preço da segurança</h2>
+        <p data-t="braco.6">Madeira a mais também precisa ser acelerada. Por isso o alcance cai quando o braço engrossa.</p>
+        <h2 data-t="braco.7">Aguentar no cálculo não é estar seguro</h2>
+        <p data-t="braco.8">O número da figura usa a resistência média da madeira. Uma norma de construção exige bem mais folga: por ela, até o braço de 10 × 20 cm fica em 0,78, reprovado. Trate o cálculo como estudo e mantenha todos longe da máquina armada.</p>
+        <p><a data-t="braco.11" class="btn go" href="./lab.html?kind=hinged&mode=model">Abrir este exemplo no simulador</a></p>
+      </div>
+      <figure class="fig live">
+        <canvas id="arm" height="430" role="img" data-ta="braco.9" aria-label="Braço colorido pelo esforço, no pior instante do tiro"></canvas>
+        <figcaption><div class="seg" id="arm-seg" role="group" data-ta="braco.10" aria-label="Bitola do braço, em cm"></div><p id="arm-out" role="status"></p></figcaption>
+      </figure>
+    </section>
+
+    <section class="sec" id="papel">
+      <h1 data-t="papel.1">Prancha, lista e DXF</h1>
+      <div class="txt">
+        <p data-t="papel.2">Quando o projeto estiver pronto, abra <b>Projeto</b> no alto da tela. Ali saem os papéis para a oficina.</p>
+        <h2 data-t="papel.3">A prancha</h2>
+        <p data-t="papel.4">Traz três vistas em escala, as cotas, as peças numeradas e a lista. Escolha A4 ou A3 e imprima em tamanho real, sem ajustar à página, para a escala valer.</p>
+        <h2 data-t="papel.5">A lista de materiais</h2>
+        <p data-t="papel.6">Mostra quantidade, comprimento, seção e massa de cada peça. Digite o preço do metro ou do quilo e ela soma o total. O CSV abre em qualquer planilha.</p>
+        <h2 data-t="papel.7">O desenho de corte</h2>
+        <p data-t="papel.8">O DXF traz cada barra em milímetros, de lado, de cima e em seção, com os furos dos pinos. Antes de cortar, confira:</p>
+        <ul>
+          <li data-t="papel.9">as barras do pórtico saem com as pontas retas, sem o ângulo do encaixe;</li>
+          <li data-t="papel.10">um furo maior do que a barra aparece só como marca de centro, com um aviso.</li>
+        </ul>
+      </div>
+    </section>
 
     <section class="sec" id="historia">
-      <h2 data-t="historia.1">1. Uma máquina de mil anos</h2>
+      <h1 data-t="historia.1">Uma máquina de mil anos</h1>
       <div class="txt">
         <p data-t="historia.2">O trebuchet começou como uma máquina de <b>tração</b>: uma viga sobre um eixo, com uma funda numa ponta e cordas na outra, puxadas de uma vez por uma equipe. Textos chineses dos séculos IV–III a.C. já descrevem máquinas assim. A técnica atravessou a Ásia e chegou ao Mediterrâneo por volta do século VI, em cercos bizantinos e ávaros.</p>
         <p data-t="historia.3">A grande virada veio no século XII, no Mediterrâneo oriental, quando as equipes foram trocadas por um <b>contrapeso</b>: uma caixa com toneladas de terra ou pedras. A energia deixou de depender do braço humano, e projéteis de dezenas a mais de cem quilos passaram a voar centenas de metros. Um tratado escrito para Saladino por volta de 1187 traz uma das primeiras descrições claras. Em 1268–1273, no cerco de Xiangyang, os mongóis de Kublai Khan usaram trebuchets de contrapeso construídos por engenheiros muçulmanos. Em 1304, Eduardo I da Inglaterra ergueu diante do Castelo de Stirling o famoso <i>Warwolf</i>. A artilharia de pólvora aposentou a máquina ao longo do século XV.</p>
@@ -160,7 +294,7 @@
     </section>
 
     <section class="sec" id="principio">
-      <h2 data-t="principio.1">2. O princípio: trocar altura por velocidade</h2>
+      <h1 data-t="principio.1">Altura vira velocidade</h1>
       <div class="txt">
         <p data-t="principio.2">Ao cair uma altura <span class="itex">\Delta h</span>, o contrapeso de massa <span class="itex">M</span> libera a energia</p>
         <div class="tex">E = M\,g\,\Delta h .</div>
@@ -169,7 +303,7 @@
         <p data-t="principio.4">É o teto absoluto. Com <span class="itex">M/m = 100</span> e queda de 2 m, ele dá 400 m. A <b>eficiência</b> mede quanto desse teto chega de fato ao projétil no instante da soltura:</p>
         <div class="tex">\eta = \frac{\tfrac12 m v^2 + m g\,\Delta h_p}{M g\,\Delta h}.</div>
         <p data-t="principio.5">A energia que não chega ao projétil fica no balanço do contrapeso, na rotação do braço e, numa parte pequena, no atrito e no ar. Quase toda a história da evolução do trebuchet é uma briga para aumentar <span class="itex">\eta</span>.</p>
-        <h3 data-t="principio.6">Por que mais contrapeso rende cada vez menos</h3>
+        <h2 data-t="principio.6">Por que mais contrapeso rende cada vez menos</h2>
         <p data-t="principio.7">Considere a versão mais simples: uma alavanca rígida e sem massa, com o contrapeso a uma distância <span class="itex">L_2</span> do eixo e o projétil preso na ponta, a <span class="itex">L_1</span>. Chamando de <span class="itex">\mu = M/m</span> a razão de massas e de <span class="itex">\rho = L_1/L_2</span> a razão de braços, a conservação de energia dá</p>
         <div class="tex">v^2 = \underbrace{2 g L_2\,\Delta s}_{v_{\text{queda}}^2}\;\rho^2\,\frac{\mu - \rho}{\mu + \rho^2},</div>
         <p data-t="principio.8">em que <span class="itex">v_{\text{queda}}</span> é a velocidade que o contrapeso teria em queda livre e <span class="itex">\Delta s</span> é a variação de <span class="itex">\sin\theta</span> no giro. Quando <span class="itex">\mu \to \infty</span>, a fração tende a 1 e <span class="itex">v \to \rho\, v_{\text{queda}}</span>: o projétil nunca anda mais rápido que a razão de braços vezes a queda livre do contrapeso. Dobrar um contrapeso que já é enorme quase não muda nada. O ganho de verdade está na <b>geometria</b>.</p>
@@ -206,7 +340,7 @@
     </section>
 
     <section class="sec" id="fases">
-      <h2 data-t="fases.1">3. As quatro fases do disparo</h2>
+      <h1 data-t="fases.1">As quatro fases do disparo</h1>
       <div class="txt">
         <ol>
           <li data-t="fases.2"><b>Arrasto na calha.</b> O contrapeso começa a cair, o braço gira, e a funda arrasta o projétil <i>para trás</i>, deslizando numa calha sob a máquina.</li>
@@ -224,7 +358,7 @@
     </section>
 
     <section class="sec" id="lagrange">
-      <h2 data-t="lagrange.1">4. Equações de movimento (Lagrange)</h2>
+      <h1 data-t="lagrange.1">Equações de movimento</h1>
       <div class="txt">
         <p data-t="lagrange.2">Trebuchets são sistemas de corpos rígidos ligados por juntas, o terreno natural da mecânica de Lagrange: escolhemos coordenadas que já respeitam as ligações, escrevemos a energia cinética <span class="itex">T</span> e a potencial <span class="itex">V</span>, e as equações saem de</p>
         <div class="tex">\frac{d}{dt}\frac{\partial \mathcal{L}}{\partial \dot q_k} - \frac{\partial \mathcal{L}}{\partial q_k} = 0, \qquad \mathcal{L} = T - V.</div>
@@ -251,7 +385,7 @@
       </figure>
       <div class="full cols2">
         <div class="txt">
-          <h3 data-t="lagrange.5">Alavanca rígida (sem funda)</h3>
+          <h2 data-t="lagrange.5">Alavanca rígida (sem funda)</h2>
           <p data-t="lagrange.6">Uma coordenada só: o ângulo <span class="itex">\theta</span> do braço longo com a horizontal. O braço tem massa <span class="itex">m_b</span>, comprimento <span class="itex">L_1+L_2</span> e centro de massa a <span class="itex">d = (L_1-L_2)/2</span> do eixo. Então</p>
           <div class="tex">T = \tfrac12 I_O\,\dot\theta^2, \qquad I_O = M L_2^2 + m L_1^2 + m_b\!\left(\tfrac{(L_1+L_2)^2}{12} + d^2\right),</div>
           <div class="tex">V = g\,\sin\theta\,\big(m L_1 + m_b d - M L_2\big),</div>
@@ -259,7 +393,7 @@
           <p data-t="lagrange.7">Repare no <span class="itex">m_b d^2</span> e no <span class="itex">m_b (L_1+L_2)^2/12</span> dentro de <span class="itex">I_O</span>: toda massa do braço longe do eixo é inércia que o contrapeso precisa acelerar sem nenhum retorno. Daí a regra de braços leves e afinados na ponta.</p>
         </div>
         <div class="txt">
-          <h3 data-t="lagrange.8">Com funda: dois graus de liberdade acoplados</h3>
+          <h2 data-t="lagrange.8">Com funda: dois graus de liberdade acoplados</h2>
           <p data-t="lagrange.9">Agora o projétil pende de uma funda de comprimento <span class="itex">L_s</span> com ângulo absoluto <span class="itex">\psi</span>. Sua posição é</p>
           <div class="tex">\mathbf{p} = L_1(\cos\theta, \sin\theta) + L_s(\cos\psi, \sin\psi),</div>
           <div class="tex">|\dot{\mathbf p}|^2 = L_1^2\dot\theta^2 + L_s^2\dot\psi^2 + 2L_1L_s\,\dot\theta\dot\psi\cos(\theta-\psi).</div>
@@ -273,7 +407,7 @@ m L_s^2\,\ddot\psi + m L_1 L_s\,(c\,\ddot\theta - s\,\dot\theta^2) &= -m g L_s\c
         </div>
       </div>
       <div class="full txt" style="max-width:none">
-        <h3 data-t="lagrange.13">Por que o simulador não usa essas equações</h3>
+        <h2 data-t="lagrange.13">Por que o simulador não usa essas equações</h2>
         <p data-t="lagrange.14" style="max-width:120ch">Cada variante pede uma nova derivação: o contrapeso articulado acrescenta um terceiro ângulo, e o floating arm troca o eixo fixo por um trilho. Por isso o simulador usa o método geral das <b>coordenadas máximas</b>: cada corpo tem <span class="itex">(x, y, \theta)</span>, e cada junta é uma restrição <span class="itex">C(\mathbf q) = 0</span>. As equações viram</p>
         <div class="tex">\mathbf M\,\ddot{\mathbf q} = \mathbf F + \mathbf J^{\mathsf T}\boldsymbol\lambda, \qquad \mathbf J\,\ddot{\mathbf q} = -\dot{\mathbf J}\,\dot{\mathbf q} - 2\alpha\,\dot{\mathbf C} - \beta^2\mathbf C,</div>
         <p data-t="lagrange.15" style="max-width:120ch">em que <span class="itex">\mathbf J = \partial \mathbf C/\partial \mathbf q</span> e os multiplicadores <span class="itex">\boldsymbol\lambda</span> são exatamente as <b>forças de reação</b> nas juntas: a carga no eixo e a tração na funda, de graça. Os termos com <span class="itex">\alpha, \beta</span> (estabilização de Baumgarte) corrigem a deriva numérica. A integração usa Runge–Kutta de 4ª ordem com passo de 0,1 ms.</p>
@@ -281,7 +415,7 @@ m L_s^2\,\ddot\psi + m L_1 L_s\,(c\,\ddot\theta - s\,\dot\theta^2) &= -m g L_s\c
     </section>
 
     <section class="sec" id="voo">
-      <h2 data-t="voo.1">5. O voo, com ar</h2>
+      <h1 data-t="voo.1">O voo, com ar</h1>
       <div class="txt">
         <p data-t="voo.2">Depois da soltura, o projétil é um ponto sob gravidade e arrasto quadrático:</p>
         <div class="tex">m\,\dot{\mathbf v} = -m g\,\hat{\mathbf y} - \tfrac12\rho\,C_d A\,|\mathbf v|\,\mathbf v.</div>
@@ -298,7 +432,7 @@ m L_s^2\,\ddot\psi + m L_1 L_s\,(c\,\ddot\theta - s\,\dot\theta^2) &= -m g L_s\c
     </section>
 
     <section class="sec" id="articulado">
-      <h2 data-t="articulado.1">6. Por que o contrapeso articulado venceu</h2>
+      <h1 data-t="articulado.1">Por que o articulado venceu</h1>
       <div class="txt">
         <p data-t="articulado.2">No contrapeso fixo, a massa descreve um arco e chega ao fundo ainda balançando para a frente. Essa energia horizontal é desperdiçada. Pendurado numa articulação, o contrapeso cai quase na vertical e entrega mais ao braço. O <b>floating arm</b>, moderno, leva a ideia ao extremo: guia vertical para o contrapeso e eixo rolando num trilho. Compare os tipos com os mesmos parâmetros:</p>
         <p data-t="articulado.3">O <b>MURLIN</b> e a <b>roda</b> atacam a mesma perda por outro caminho: a corda do contrapeso desenrola de um tambor cujo raio <span class="itex">r(\varphi)</span> diminui ao longo do giro. A velocidade do contrapeso é <span class="itex">v = r\,\omega</span>: no início o raio grande dá torque <span class="itex">T r</span> para arrancar o braço; no fim, com <span class="itex">r</span> pequeno, o braço gira rápido enquanto o contrapeso quase para, e a energia cinética que sobraria nele, <span class="itex">\tfrac12 M r^2\omega^2</span>, vai para o braço. É um câmbio contínuo. No simulador, a queda é <span class="itex">\Delta y = \int r\,d\varphi</span>, uma única restrição entre a altura do contrapeso e o ângulo do braço.</p>
@@ -308,7 +442,7 @@ m L_s^2\,\ddot\psi + m L_1 L_s\,(c\,\ddot\theta - s\,\dot\theta^2) &= -m g L_s\c
     </section>
 
     <section class="sec" id="variaveis">
-      <h2 data-t="variaveis.1">7. As variáveis que importam</h2>
+      <h1 data-t="variaveis.1">As variáveis que importam</h1>
       <div class="full">
         <table>
           <tr><th data-t="variaveis.2">Variável</th><th data-t="variaveis.3">Efeito</th><th data-t="variaveis.4">Regra prática</th></tr>
@@ -324,11 +458,11 @@ m L_s^2\,\ddot\psi + m L_1 L_s\,(c\,\ddot\theta - s\,\dot\theta^2) &= -m g L_s\c
     </section>
 
     <section class="sec" id="otimizacao">
-      <h2 data-t="otimizacao.1">8. Otimizando</h2>
+      <h1 data-t="otimizacao.1">Otimizar</h1>
       <div class="txt">
         <p data-t="otimizacao.2">O alcance é uma função de muitas variáveis sem fórmula fechada, só uma simulação para cada ponto. Para isso servem métodos <b>sem derivadas</b>. O laboratório usa o <b>Nelder–Mead</b>: um simplex, que é um triângulo no caso de duas variáveis, se reflete, expande e contrai rumo ao melhor ponto, usando apenas comparações de valores. Ele acha um <b>ótimo local</b>, então vale partir de pontos diferentes e comparar.</p>
         <p data-t="otimizacao.3">A <b>varredura</b> faz o oposto: em vez de procurar, desenha o terreno. No mapa de calor de funda × ângulo, a região boa é inclinada: no contrapeso fixo padrão, o melhor ângulo cai de ~40° com funda de 3 m para ~36° com 4,5 m e ~34° com 6 m. Com 7,5 m, o disparo colapsa para menos de 30 m. As variáveis interagem, e é por isso que otimizar uma de cada vez costuma falhar.</p>
-        <p data-t="otimizacao.4"><a href="./">Abra o laboratório</a>, escolha um tipo e use o modo <b>Otimizar</b>, que também tem a varredura. Ou desenhe sua própria máquina no editor livre.</p>
+        <p data-t="otimizacao.4"><a href="./lab.html">Abra o simulador</a>, escolha um tipo e use o modo <b>Otimizar</b>, que também tem a varredura. Ou desenhe sua própria máquina no editor livre.</p>
       </div>
       <figure class="fig">
         <div class="panel"><canvas id="heat" height="340" role="img" data-ta="otimizacao.5" aria-label="Mapa de calor do alcance do contrapeso fixo em função do comprimento da funda e do ângulo de liberação"></canvas>
@@ -338,7 +472,7 @@ m L_s^2\,\ddot\psi + m L_1 L_s\,(c\,\ddot\theta - s\,\dot\theta^2) &= -m g L_s\c
     </section>
 
     <section class="sec" id="modelos">
-      <h2 data-t="modelos.1">9. Os modelos do laboratório</h2>
+      <h1 data-t="modelos.1">Qual máquina escolher</h1>
       <div class="txt">
         <p data-t="modelos.2">Cada modelo abaixo é o mesmo simulador com uma geometria diferente, partindo dos ajustes padrão do laboratório. Compare com cuidado: o alcance também depende do tamanho da máquina (o Walking arm é uma máquina de bancada, os outros têm braços de 2 a 5 m).</p>
       </div>
@@ -349,7 +483,7 @@ m L_s^2\,\ddot\psi + m L_1 L_s\,(c\,\ddot\theta - s\,\dot\theta^2) &= -m g L_s\c
     </section>
 
     <section class="sec" id="tresd">
-      <h2 data-t="tresd.1">10. Em três dimensões</h2>
+      <h1 data-t="tresd.1">Em três dimensões</h1>
       <div class="txt">
         <p data-t="tresd.2">Um trebuchet simétrico não tem nenhuma força fora do seu plano, e por isso um modelo plano basta para ele. O laboratório tem também um solver 3D (botão <b>3D</b> sobre o desenho), escrito como generalização exata do plano. Rodado nos 14 tipos, ele reproduz o solver 2D com diferença de ~10⁻¹² no alcance, na eficiência, na força no eixo e na flexão do braço, e o desvio lateral sai exatamente zero.</p>
         <p data-t="tresd.3">Em 3D, cada corpo ganha seis graus de liberdade. A orientação é um quatérnion, a inércia passa a ser um tensor no referencial do mundo, <span class="itex">I_w = R\,I\,R^\top</span>, e aparece o termo giroscópico:</p>
@@ -379,7 +513,7 @@ m L_s^2\,\ddot\psi + m L_1 L_s\,(c\,\ddot\theta - s\,\dot\theta^2) &= -m g L_s\c
     </section>
 
     <section class="sec" id="ruptura">
-      <h2 data-t="ruptura.1">11. Quando a peça quebra</h2>
+      <h1 data-t="ruptura.1">Quando a peça quebra</h1>
       <div class="txt">
         <p data-t="ruptura.2">Até aqui, toda peça aguentava. Na vida real, o braço é o primeiro a reclamar. O laboratório calcula o esforço em cada peça durante o tiro e compara com o que o material aguenta.</p>
         <p data-t="ruptura.3">Numa barra, a força ao longo do eixo e o momento fletor somam-se numa tensão, <span class="itex">\sigma = |N|/A + |M|/W</span>. O <b>fator de segurança</b> é a resistência dividida por essa tensão: <span class="itex">\mathrm{FS} = f/\sigma</span>. Acima de 1, a peça aguenta; abaixo de 1, quebra.</p>
@@ -397,7 +531,7 @@ m L_s^2\,\ddot\psi + m L_1 L_s\,(c\,\ddot\theta - s\,\dot\theta^2) &= -m g L_s\c
     </section>
 
     <section class="sec" id="elementos">
-      <h2 data-t="elementos.1">12. Elementos finitos: olhar dentro da peça</h2>
+      <h1 data-t="elementos.1">Olhar dentro da peça</h1>
       <div class="txt">
         <p data-t="elementos.2">A conta de viga vê a barra como uma linha com uma seção. Ela acerta longe dos detalhes, mas não enxerga o furo do eixo, que fica justamente onde o momento é maior.</p>
         <p data-t="elementos.3">Perto de um furo, a tensão sobe: <span class="itex">\sigma_{max} = K_t\,\sigma</span>. Numa chapa larga puxada pelas pontas, com um furo redondo pequeno, <span class="itex">K_t = 3</span> (Kirsch, 1898). O material ao lado do furo trabalha três vezes mais que o resto.</p>
@@ -417,7 +551,7 @@ m L_s^2\,\ddot\psi + m L_1 L_s\,(c\,\ddot\theta - s\,\dot\theta^2) &= -m g L_s\c
     </section>
 
     <section class="sec" id="referencias">
-      <h2 data-t="referencias.1">Referências</h2>
+      <h1 data-t="referencias.1">Referências e validação</h1>
       <div class="full">
         <p data-t="referencias.2"><b>Contra o que o simulador foi conferido.</b> No contrapeso articulado, contra a máquina instrumentada de Horsdal et al.: aceleração inicial do braço, ponto de soltura e alcance sem atrito dentro de ~2%, as três máquinas otimizadas da tabela 4 deles com alcance, energia e eficiência dentro de 1 a 2 pontos, e a perda por atrito dos mancais pela equação deles. No Fiffer, contra o simulador publicado pelos próprios inventores (soltura em 0,6780 s contra 0,6783 s). Com atrito e ar, o corpo rígido fica 13 a 18% acima dos tiros de campo de Horsdal, a mesma diferença que o artigo encontra no cálculo dele; nem a incerteza da inércia da viga nem um cavalete que cede a explicam.</p>
         <ul>

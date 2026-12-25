@@ -115,7 +115,9 @@ export function createEditor(o: {
     drawGround(g, v, w, muted);
     g.fillStyle = muted;
     g.font = '11px ' + FONT;
-    g.fillText(tr('grade de {n} m · roda = zoom · arraste o fundo = mover', '{n} m grid · wheel = zoom · drag the background = pan', { n: br(step) }), 8, h - 8);
+    g.textAlign = 'right';
+    g.fillText(tr('grade de {n} m · roda = zoom · arraste o fundo = mover', '{n} m grid · wheel = zoom · drag the background = pan', { n: br(step) }), w - 8, h - 8); // the status note sits on the left
+    g.textAlign = 'left';
 
     const isSel = (type: 'body' | 'joint', i: number) => sel?.type === type && sel.i === i;
     const hid = (key: string) => o.hidden().has(key);

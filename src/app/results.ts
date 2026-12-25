@@ -22,7 +22,7 @@ const delta = (now: number, before: number | undefined, d: number, unit: string)
 };
 
 export const clearResults = () => {
-  for (const id of ['block', 'stats', 'physics', 'structure']) $(id).innerHTML = '';
+  for (const id of ['block', 'nums', 'warn', 'stats', 'physics', 'structure']) $(id).innerHTML = '';
   $('data-table').hidden = true;
 };
 
@@ -36,6 +36,9 @@ export function showStats(r: Result, m: Mechanism, o: { key: string; lateral?: n
     [tr('Eficiência', 'Efficiency'), Number.isNaN(eff) ? '—' : `${br(eff, 1)} %`, Number.isNaN(eff) ? '' : delta(eff, prevShot?.eff, 1, ' %')],
   ];
   $('block').innerHTML = main.map(([k, v, d]) => `<div><dt>${k}</dt><dd>${v}<small>${d}</small></dd></div>`).join('');
+  const kN = (f: number) => (f < 1000 ? `${br(f, 0)} N` : `${br(f / 1000, 1)} kN`);
+  $('nums').innerHTML = [...main, [tr('Velocidade de saída', 'Release speed'), r.release ? `${br(r.release.speed, 1)} m/s` : '—', ''], [tr('Tempo de voo', 'Flight time'), r.flight.length ? `${br((r.flight.length - 1) * 1e-3, 2)} s` : '—', ''],
+    [tr('Força no eixo', 'Force on the axle'), kN(r.peakForce[m.axle]), ''], [tr('Força na funda', 'Force on the sling'), kN(r.peakForce[m.sling]), '']].map(([k, v, d]) => `<div><dt>${k}</dt><dd>${v}${d ? `<small>${d}</small>` : ''}</dd></div>`).join('');
   const b = r.peakBending;
   const items: [string, string, string?][] = [
     ...(o.lateral === undefined ? [] : [[tr('Desvio lateral', 'Sideways drift'), `${br(o.lateral, 2)} m`] as [string, string]]),
@@ -51,6 +54,16 @@ export function showStats(r: Result, m: Mechanism, o: { key: string; lateral?: n
     [tr('Perdas (atrito, ar, impactos)', 'Losses (friction, air, impacts)'), joules(r.dissipated)],
   ];
   $('stats').innerHTML = items.map(([k, v, s]) => `<div class="stat"><span>${k}</span><b>${v}</b>${s ? `<small>${s}</small>` : ''}</div>`).join('');
+}
+
+// did anything break, or would it have? act: the button's action (main.ts)
+export function showWarning(o: { fail?: { part: string; t: number }; broke: boolean; checked: boolean; tightest?: { part: string; fs: number } }) {
+  const btn = (act: string, label: string, cls = '') => `<button type="button"${cls} data-res="${act}">${label}</button>`;
+  $('warn').innerHTML = !o.checked ? '' : o.fail
+    ? o.broke
+      ? `<p class="why fail"><b>${tr('{peca}: quebrou aos {t} s', '{peca}: broke at {t} s', { peca: esc(o.fail.part), t: br(o.fail.t, 2) })}</b>${tr('O alcance é o que a pedra fez com a máquina quebrada.', 'The range is what the stone did with the broken machine.')}</p>${btn('fix', tr('Reforçar a peça', 'Strengthen the part'))}${btn('nobreak', tr('Ignorar a quebra', 'Ignore the break'), ' class="ghost"')}`
+      : `<p class="why fail"><b>${tr('{peca}: quebraria aos {t} s', '{peca}: would break at {t} s', { peca: esc(o.fail.part), t: br(o.fail.t, 2) })}</b>${tr('Este tiro ignora a quebra.', 'This shot ignores the break.')}</p>${btn('break', tr('Ver com a quebra', 'See it break'))}`
+    : o.tightest ? `<p class="why ok"><b>${tr('Nenhuma peça quebra', 'No part breaks')}</b><span>${tr('A mais exigida: {peca}, com segurança {n}.', 'The most loaded: {peca}, with safety {n}.', { peca: esc(o.tightest.part), n: br(o.tightest.fs, 2) })}</span></p>` : '';
 }
 
 const PART_NAME: Record<string, string> = {

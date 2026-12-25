@@ -1,6 +1,7 @@
 import { mountCommands, type Command } from './commands';
-import { ENV, SHOT, cardHtml, generalHtml } from './app/inspector';
-import { chartSpecs, clearResults, showDataTable, showEnergy, showStats, showStructure } from './app/results';
+import { ENV, SHOT, cardHtml, generalHtml, type Fold } from './app/inspector';
+import { byArea, enough, optionsHtml, optionsKey, shortlist, tryOn, verdictHtml, type Option } from './app/options';
+import { chartSpecs, clearResults, showDataTable, showEnergy, showStats, showStructure, showWarning } from './app/results';
 import { bomHtml, bomRows } from './app/bom-pane';
 import { mountMaterials } from './app/materials-dlg';
 import { mountCompare } from './app/compare-dlg';
@@ -10,20 +11,22 @@ import { dxf, pieces } from './dxf';
 import { feaJob } from './fea/job';
 import { DOCK_TABS, mountShell, openDock, phoneTab, setLayoutListener, togglePanel } from './app/shell';
 import { createTimeline, type Mark } from './app/timeline';
-import { esc, treeHtml } from './app/tree';
+import { createTags, type FailNote, type Tag } from './app/tags';
+import { esc, ordered, treeHtml } from './app/tree';
 import { css, drawChart, FONT, sizeCanvases, timeAt, type ChartSpec } from './charts';
 import { allSpecs, atOf, axleX, copyPart, hostLine, hosts, insert, isAdded, machine as assemble, noEdits, removable, removePart, xAt, type Added, type Edits } from './assembly';
 import { bom, sanitizePrices, type Line, type Prices } from './bom';
 import { createEditor } from './editor';
+import { drawField, drawFilm, drawRuler, film, timeOnField, type Film } from './film';
 import { gapOf, spreadOf } from './frame';
 import { bcp47, idioma, maiuscula, tr } from './i18n';
 import { bodyName, br, LABELS, RANGES } from './labels';
-import { BAR_MATS } from './materials';
+import { barMat, BAR_MATS } from './materials';
 import { mountOptimizer } from './optimizer-ui';
 import { type Mechanism, type Vec } from './physics/model';
 import { initialState, simulate, type Result } from './physics/solver';
 import { build, defaults, defaultsFor, geometry, KINDS, type Kind, type Params } from './presets';
-import { drawFlight, drawMachine, partAt, world, type Bounds, type View } from './render';
+import { anchorOf, drawMachine, flightPos, partAt, world, type Bounds, type View } from './render';
 import { presetSpecs, sketchSpecs, checksFor, mechToSketch, NEW_MAT, presetOwner, presetParts, sketchParts, type Checks, type Input, type Part, type Spec } from './parts';
 import { assess, byPart, type Assessment, type Mode, type Specs, barOf, partOf } from './structure';
 import { cockedOf, drawForces, stageAt, stressMap, type Stage, type StressMode } from './app/stress';
@@ -56,7 +59,7 @@ const editor = createEditor({
   canvas: machine, toolbar: $('tools'), panel: $('free-props'), status: $('free-status'),
   onChange: () => (saveCurrent(design()), syncUndo(), fresh() || $('block').replaceChildren()), // old numbers don't belong to an edited sketch
   active: () => isFree(),
-  onView: () => current && ((current.b = editor.bounds()), drawAt(timeline.t)), // zoom while watching a shot
+  onView: () => current && mode !== 'model' && ((current.b = editor.bounds()), drawAt(timeline.t)), // zoom while watching a shot
   hidden: () => hidden,
   onSelect: (key) => ((selPart = key), renderInspector()),
 });
@@ -64,18 +67,32 @@ const timeline = createTimeline({ draw: (t) => drawAt(t), onPlay: () => mode ===
 
 // --- modes: Model edits the cocked machine, Simulate plays the shot, Optimize puts the optimizer in the side panel ---
 type AppMode = 'model' | 'sim' | 'opt';
-let mode: AppMode = 'sim';
+let mode: AppMode = 'sim', lastPart: string | undefined;
+// each mode keeps its own view: machines are modelled in 3D and shot in 2D until the user says otherwise
+const views = { model: true, sim: false, opt: false, free: false };
+const slot = () => (isFree() ? 'free' : mode);
 function setMode(next: AppMode, draw = true) {
+  if (next !== mode) zoom2 = undefined;
+  // the shot is watched whole; back in the workshop, the card is the one left open
+  if (next === 'sim' && mode === 'model') (lastPart = selPart), (selPart = undefined);
+  if (next === 'model' && mode !== 'model' && !isFree()) selPart ??= lastPart ?? 'arm';
+  $('tags').hidden = true;
   mode = next;
   $('ws').dataset.mode = next;
   document.querySelectorAll<HTMLElement>('#modes [data-mode]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === next)));
   $('pane-opt').hidden = next !== 'opt';
   $('pane-props').hidden = next === 'opt';
   if (next === 'opt') phoneTab('right'), togglePanel('right', true), isFree() && optimizer.refresh(); // the drawing may have changed
-  if (next === 'model') timeline.pause();
+  $<HTMLDetailsElement>('general').open = next === 'model';
+  $('phone').querySelector('[data-phone=right]')!.textContent = next === 'sim' ? tr('Resultado', 'Result') : next === 'opt' ? tr('Otimizar', 'Optimize') : tr('Propriedades', 'Properties');
+  if (next === 'model') timeline.rewind();
   else view3d?.setHandles(undefined), tool3 !== 'move' && setTool3('move');
+  const on = views[slot()];
+  if (on && !view3d) void load3d().then(() => views[slot()] && (showView(true), renderInspector(), redraw()));
+  else showView(on);
   $('tools3d').hidden = !(next === 'model' && isFree() && is3d());
-  if (draw) redraw();
+  syncLegend();
+  if (draw) renderInspector(), (mode !== 'model' || isFree()) && redraw();
 }
 // what is on the drawing, again (after a resize, a mode or a view change)
 function redraw() {
@@ -85,7 +102,8 @@ function redraw() {
   if (mode === 'model') drawDock(timeline.t);
 }
 // the shot on screen belongs to the design and the view of now
-const fresh = () => !!current && is3d() === !!current.m3 && (!isFree() || current.sketch === shape(editor.get()));
+const valid = () => !!current && (!isFree() || current.sketch === shape(editor.get()));
+const fresh = () => valid() && is3d() === !!current!.m3;
 const fire = () => (mode === 'model' && setMode('sim', false), run(true));
 
 const optimizer = mountOptimizer({
@@ -138,7 +156,7 @@ function bounds(): Bounds {
 // 2D zoom of a ready-made machine (the free editor keeps its own); undefined: the whole machine
 let zoom2: Bounds | undefined;
 let rest: Bounds | undefined; // the machine at rest: Model mode frames it alone, a shot needs room for the swing
-const frame2 = () => (isFree() ? editor.bounds() : (zoom2 ?? ((machine.dataset.mode === 'handles' && rest) || bounds())));
+const frame2 = () => (isFree() ? editor.bounds() : (zoom2 ?? ((machine.dataset.mode === 'handles' ? rest : current?.film.box) || bounds())));
 function restBox(m: Mechanism): Bounds {
   const q = initialState(m).q, pts: Vec[] = [[0, 0]];
   m.bodies.forEach((b, i) => {
@@ -166,7 +184,7 @@ function mechanismOrError(): Mechanism | undefined {
 }
 
 // 3D view: the shot comes from the 3D solver (m3, r3); r is its planar shadow for the stats and charts
-let current: { m: Mechanism; r: Result; b: Bounds; specs: ChartSpec[]; m3?: Mechanism3; r3?: Result3; sketch?: string; checks?: Checks; stages: Stage[]; breaks: Break[]; still?: Assessment } | undefined;
+let current: { m: Mechanism; r: Result; b: Bounds; specs: ChartSpec[]; m3?: Mechanism3; r3?: Result3; sketch?: string; checks?: Checks; stages: Stage[]; breaks: Break[]; still?: Assessment; film: Film; clean: Result } | undefined;
 const chartEls = ['chart-energy', 'chart-speed', 'chart-force'].map((id) => $<HTMLCanvasElement>(id));
 const breakMode = () => ($<HTMLSelectElement>('break').value || undefined) as Mode | undefined;
 // what has broken by time t in the shot on screen: red from then on (a ring where the last bar cracked)
@@ -176,8 +194,12 @@ function brokenAt(t: number) {
   const n = current.m.bodies.length, st = stageAt(current.stages, t), last = past.at(-1)!.body, s = last === undefined ? undefined : st.m.bodies[last]?.shape;
   return { keys: new Set([...past.map((b) => b.key), ...past.filter((b) => b.body !== undefined).map((_, k) => `b:${n + k}`)]), body: last, x: s?.kind === 'rod' ? s.length / 2 : 0 };
 }
-const stressMode = () => $<HTMLSelectElement>('stress').value as StressMode;
-const stressNow = (t: number) => stressMap(current?.stages ?? [], t, stressMode(), breakMode() ?? 'rupture');
+const one = () => $<HTMLSelectElement>('stress').value === 'part'; // only the chosen part, and only while modelling
+const stressMode = () => (one() ? (mode === 'model' ? 'max' : '') : $<HTMLSelectElement>('stress').value) as StressMode;
+function stressNow(t: number) {
+  const map = stressMap(current?.stages ?? [], t, stressMode(), breakMode() ?? 'rupture');
+  return map && one() ? new Map([...map].filter(([k]) => hlKeys.has(k) || hlKeys.has(k.split(':', 2).join(':')))) : map;
+}
 
 const is3d = () => !!view3d && !machine3d.hidden;
 // free sketches keep their depths (compile3); presets are lifted from their planar build
@@ -199,22 +221,32 @@ const stillResult = (m: Mechanism): Result => ({
 
 // 2D ↔ 3D: three.js loads on first use, so the 2D page doesn't pay for it
 let view3d: View3d | undefined;
-async function setView(on: boolean) {
-  if (!view3d) {
-    view3d = (await import('./render3d')).createView3d(machine3d);
+async function load3d() {
+  try {
+    view3d ??= (await import('./render3d')).createView3d(machine3d);
+    view3d.setViewListener(placeTags);
     view3d.setPartListener((key) => {
       const m = mechanismOrError();
       select(isFree() ? key && mechToSketch(editor.get(), key) : key && m ? presetOwner(m).get(key) : undefined);
     });
+  } catch {
+    for (const k of Object.keys(views) as (keyof typeof views)[]) views[k] = false; // no WebGL here: the drawing stays in 2D
+    note(tr('Este navegador não abriu a vista 3D. O desenho segue em 2D.', 'This browser could not open the 3D view. The drawing stays in 2D.'));
   }
-  machine.hidden = on;
-  machine3d.hidden = $('opts3d').hidden = $('disp3d').hidden = $('look-btn').hidden = !on;
-  document.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.view === '3d') === on)));
-  $('node3d').textContent = '';
-  if (!isFree()) optimizer.refresh(); // the 3D pin becomes (or stops being) an optimization variable
+}
+async function setView(on: boolean) {
+  views[slot()] = on;
+  if (on && !view3d) await load3d();
   setMode(mode, false);
-  if (isFree() && mode === 'model') preview();
+  if (!isFree()) optimizer.refresh(); // the 3D pin becomes (or stops being) an optimization variable
+  if (mode === 'model') renderInspector(), redraw();
   else run(); // re-simulate with the other solver
+}
+function showView(on: boolean) {
+  if (is3d() !== on) $('node3d').textContent = '';
+  machine.hidden = on;
+  machine3d.hidden = $('opts3d').hidden = $('look3d').hidden = !on;
+  document.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.view === '3d') === on)));
 }
 // how the 3D view looks: side, projection, style, cut
 const in3d = (f: (v: View3d) => void) => async () => { if (!is3d()) await setView(true); f(view3d!); };
@@ -289,14 +321,18 @@ function drawAt(t: number) {
   if (is3d()) {
     if (!st.m3 || !st.r3) return drawDock(t);
     view3d!.setBroken(bk && { keys: [...bk.keys], t: -1, body: bk.body, x: bk.x });
-    view3d!.setStress(stressNow(t));
+    view3d!.setStress(stressNow(t), one());
     view3d!.draw(st.m3, st.r3, k, b, stageSpecs(st), st !== stages[0]);
-  } else playView = drawMachine(machine, st.m, st.r, k, frame2(), hlKeys, bk, stageSpecs(st), hideKeys, stressNow(t));
+  } else playView = drawMachine(machine, st.m, st.r, k, frame2(), hlKeys, bk, stageSpecs(st), hideKeys, stressNow(t), (g, v, w) => drawFilm(g, v, w, current!.film, t, !t && !timeline.playing));
   drawDock(t);
+}
+function stoneAt(t: number): Vec {
+  const st = stageAt(current!.stages, t), F = st.r.frames, dt = F.length > 1 ? F[1].t - F[0].t : 1, q = F[Math.min(F.length - 1, Math.round((t - st.t0) / dt))].q;
+  return current!.r.release && t >= current!.r.release.t ? flightPos(current!.r, t) : [q[3 * st.m.projectile], q[3 * st.m.projectile + 1]];
 }
 function drawDock(t: number) {
   if (!current) return;
-  drawFlight($('flight'), current.r, t, current.b.x0);
+  if (mode !== 'model') drawField($('flight'), current.r, current.m, stoneAt(t), t);
   current.specs.forEach((s, i) => drawChart(chartEls[i], s, Math.min(t, s.t.at(-1)!)));
   $('forces-of').textContent = tr('Esforços ao longo da barra: {b}', 'Forces along the bar: {b}', { b: bodyName(current.m.bodies[forceBar()].name) });
   drawForces(forceEls, current.stages, t, stressMode(), forceBar());
@@ -348,6 +384,26 @@ function partsNow(): Part[] {
   }
 }
 
+const tags = createTags($('tags'), (id) => select(id));
+function syncTags(m?: Mechanism) {
+  if (!m || isFree() || mode !== 'model') return tags.set([], undefined, undefined), $('tags').hidden = true, undefined;
+  $('tags').hidden = false;
+  const q = initialState(m).q, sp = specsOf(m), at = (keys: string[], x?: number) => { for (const k of keys) { const a = anchorOf(m, q, k, sp, x); if (a) return a; } };
+  const list = ordered(cardParts, false).flatMap((p, i): Tag[] => { const a = hidden.has(p.id) ? undefined : at(p.keys); return a ? [{ id: p.id, n: i + 1, title: p.title, at: a }] : []; });
+  const f = dragHandle ? undefined : current?.checks?.[breakMode() ?? 'rupture'].failure, where = f && (at([f.fail.key], f.fail.x) ?? at(cardParts.find((p) => p.id === f.id)?.keys ?? []));
+  const fail: FailNote | undefined = where && { at: where, title: tr('{peca}: quebra aqui aos {t} s', '{peca}: breaks here at {t} s', { peca: titleOf(f!.id), t: br(f!.fail.t, 2) }), text: tr('Fator de segurança {n}', 'Safety factor {n}', { n: br(1 / f!.u, 2) }) };
+  tags.set(list, selPart, fail);
+  placeTags();
+}
+const titleOf = (id: string) => cardParts.find((p) => p.id === id)?.title ?? id;
+function placeTags() {
+  if ($('tags').hidden) return;
+  const o = $('stage').getBoundingClientRect(), v = handleView;
+  if (!is3d() && !v) return;
+  const boxes = ['viewbar', 'block', 'legend', 'notes'].map((id) => $(id).getBoundingClientRect()).filter((r) => r.width && r.height).map((r) => ({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height }));
+  tags.place(is3d() ? view3d!.project : (p) => v!.P([p[0], p[1]]), [...boxes, ...(is3d() ? [] : dims.map((d) => ({ x: d.x - d.w / 2, y: d.y - 11, w: d.w, h: 22 })))]);
+}
+
 function select(id: string | undefined) {
   if (mode === 'opt') setMode(machine.dataset.mode === 'play' ? 'sim' : 'model', false);
   if (id) phoneTab('right');
@@ -368,20 +424,67 @@ function renderInspector() {
   hideKeys = new Set(cardParts.filter((p) => hidden.has(p.id)).flatMap((p) => p.keys));
   view3d?.highlight([...hlKeys]);
   view3d?.setHidden(hideKeys);
-  if (!is3d() && machine.dataset.mode === 'play') current && drawAt(timeline.t); // repaint the 2D drawing with the highlight
-  else if (!is3d() && !isFree()) preview();
+  if (mode !== 'model') !is3d() && fresh() && drawAt(timeline.t); // repaint the 2D drawing with the highlight
+  else if (!isFree()) preview();
+  syncLegend();
   if (isFree() && !fresh()) $('block').replaceChildren(); // the numbers of another machine
   const inTree = focusKey(tree), inBox = focusKey(box);
-  tree.innerHTML = treeHtml(cardParts, part?.id, isFree(), current?.checks && byPart(current.checks.rupture), hidden);
+  tree.innerHTML = treeHtml(cardParts, part?.id ?? (mode === 'model' ? undefined : '-'), isFree(), current?.checks && byPart(current.checks.rupture), hidden);
   document.querySelector<HTMLElement>('[data-cmd="show-all"]')!.hidden = !hidden.size;
   document.querySelector<HTMLElement>('[data-cmd="restore"]')!.hidden = isFree() || !edits.removed.length;
   if (inTree) tree.querySelector<HTMLElement>(inTree)?.focus();
-  $('general').hidden = !!part;
-  box.hidden = !part;
-  box.innerHTML = part ? cardHtml(part, isFree() ? { copy: part.id[0] === 'b', del: true, fea: !!feaBars().length, dxf: cutOf().length > 0 } : { copy: isAdded(part.id), del: removable(part.id), fea: !!feaBars().length, dxf: cutOf().length > 0 }) : '';
+  $('result').hidden = mode !== 'sim';
+  $('general').hidden = !!part && mode === 'model';
+  box.hidden = !part || mode !== 'model';
+  const [c, code] = part && current?.checks && valid() ? [byPart(current.checks.rupture).get(part.id), byPart(current.checks.design).get(part.id)] : [];
+  $('sim-part').innerHTML = part && mode === 'sim' ? `<h2>${esc(part.title)}</h2>${verdictHtml(c, code)}<button type="button" class="ghost" data-res="edit">${tr('Mudar esta peça', 'Change this part')}</button>` : '';
+  box.innerHTML = part ? cardHtml(part, isFree() ? { copy: part.id[0] === 'b', del: true, fea: !!feaBars().length, dxf: cutOf().length > 0 } : { copy: isAdded(part.id), del: removable(part.id), fea: !!feaBars().length, dxf: cutOf().length > 0 }, verdictHtml(c, code) + sizesHtml(part), folds) : '';
   if (inBox) box.querySelector<HTMLElement>(inBox)?.focus();
   renderBom();
 }
+// --- other sizes for the bar on the card: worked out one per tick, kept while the rest of the design stays the same
+const folds: Partial<Record<Fold, boolean>> = {};
+$('inspector').addEventListener('toggle', (e) => {
+  const d = e.target as HTMLDetailsElement;
+  if (d.dataset.fold && d.isConnected) folds[d.dataset.fold as Fold] = d.open;
+}, true);
+const tried = new Map<string, Option[]>();
+let trying = 0;
+function sizesHtml(part: Part): string {
+  clearTimeout(trying);
+  const i = part.rows.findIndex((r) => r.sec), row = part.rows[i], c = current?.checks && byPart(current.checks.rupture).get(part.id);
+  if (isFree() || !row || row.input?.kind !== 'select' || !c || !(c.u > 0)) return '';
+  const labels = byArea(row.input.options.map((o) => o[0])), d = { kind: kindSel.value as Kind, params, spec, edits }, key = optionsKey(d, part.id, labels);
+  const now: Option = { label: row.input.value, sec: row.sec!, fs: 1 / c.u, range: current!.clean.range };
+  if (!tried.has(key)) {
+    const found: Option[] = [], left = [...labels], at = structuredClone(d);
+    const next = () => {
+      const o = tryOn(at, part.id, left.shift()!);
+      if (o) found.push(o);
+      if (left.length && !(o && enough(o))) return void (trying = window.setTimeout(next, 20));
+      if (tried.size > 40) tried.clear();
+      tried.set(key, found);
+      if (selPart === part.id && !$('inspector').hidden) $('sec-options').innerHTML = optionsHtml(now, shortlist(found), i, false);
+    };
+    trying = window.setTimeout(next, 250);
+  }
+  const text = part.id === 'arm' ? `<p class="muted">${esc(barMat(spec.arm?.mat).label)}, ${br(params.longArm + params.shortArm, 2)} m. ${tr('Braço mais alto aguenta mais e pesa mais: o alcance cai.', 'A deeper arm holds more and weighs more: the range drops.')}</p>` : '';
+  return `<div id="sec-options">${optionsHtml(now, shortlist(tried.get(key) ?? []), i, !tried.has(key))}</div>${text}`;
+}
+$('result').addEventListener('click', (e) => {
+  const act = (e.target as HTMLElement).closest<HTMLElement>('[data-res]')?.dataset.res;
+  if (act === 'break' || act === 'nobreak') $<HTMLSelectElement>('break').value = act === 'break' ? 'rupture' : '', run();
+  if (act === 'fix') selPart = current?.breaks[0]?.check.id ?? selPart;
+  if (act === 'fix' || act === 'edit') lastPart = selPart;
+  if (act === 'fix' || act === 'edit') togglePanel('right', true), setMode('model');
+});
+const field = $<HTMLCanvasElement>('flight');
+for (const ev of ['pointerdown', 'pointermove'] as const) field.addEventListener(ev, (e) => {
+  if (!(e.buttons & 1) || !fresh()) return;
+  if (ev === 'pointerdown') field.setPointerCapture(e.pointerId);
+  const t = timeOnField(field, e.clientX);
+  if (t !== undefined) timeline.pause(), timeline.seek(t);
+});
 $('tree').addEventListener('click', (e) => {
   const eye = (e.target as HTMLElement).closest<HTMLElement>('[data-eye]')?.dataset.eye;
   if (eye) {
@@ -391,6 +494,7 @@ $('tree').addEventListener('click', (e) => {
   }
   const id = (e.target as HTMLElement).closest<HTMLElement>('[data-part]')?.dataset.part;
   if (id === undefined) return;
+  if (!id) $<HTMLDetailsElement>('general').open = true;
   togglePanel('right', true);
   select(id || undefined);
 });
@@ -444,8 +548,9 @@ const showParts = () => (renderInspector(), (is3d() || !isFree()) || editor.draw
 // a change to the parts themselves: the pose, the shot and the lists follow
 function afterEdit() {
   if (mode === 'opt') setMode('model', false);
+  const was = current;
   run();
-  if (is3d()) current = undefined, renderInspector(); // the 3D shot takes a moment: the card doesn't wait for it, and the old forces were another machine's
+  if (current === was) current = undefined, renderInspector(); // the 3D shot takes a moment: the card doesn't wait for it, and the old forces were another machine's
 }
 function addPart(kind: Added['kind']) {
   if (isFree()) return;
@@ -501,7 +606,7 @@ $('bom').addEventListener('change', (e) => {
 let onMat: ((id: string) => void) | undefined; // what the material being made is for
 // --- finite elements of the selected bar, with the forces of the shot on screen ---
 const openFea = mountFea();
-const feaBars = () => (fresh() ? [...hlKeys].filter((k) => k[0] === 'b' && barOf(current!.m, +k.slice(2), partOf(current!.m, current!.stages[0].spec)(k))) : []);
+const feaBars = () => (valid() ? [...hlKeys].filter((k) => k[0] === 'b' && barOf(current!.m, +k.slice(2), partOf(current!.m, current!.stages[0].spec)(k))) : []);
 function analyse() {
   const part = cardParts.find((p) => p.id === selPart), bars = feaBars();
   if (!part || !bars.length) return;
@@ -520,7 +625,7 @@ function saveDxf(one = false) {
 const openSheet = mountSheet(() => {
   const m = mechanismOrError();
   if (!m) return undefined;
-  const list = linesOf(m), r = fresh() ? current!.r : undefined;
+  const list = linesOf(m), r = valid() ? current!.r : undefined;
   return { m, m3: isFree() ? compile3(editor.get()) : lift(m), specs: specsOf(m), lines: list, name: design().name, kind: isFree() ? tr('Projeto do editor livre', 'Free editor design') : KINDS[kindSel.value as Kind].label, date: new Date().toLocaleDateString(bcp47),
     facts: [[tr('Alcance', 'Range'), r ? `${br(r.range, 1)} m` : '—'], [tr('Eficiência', 'Efficiency'), r && r.inputEnergy > 0 ? `${br(100 * r.efficiency, 1)} %` : '—'], [tr('Massa total', 'Total mass'), `${br(list.reduce((s, l) => s + (l.mass ?? 0), 0), 1)} kg`]] };
 });
@@ -615,7 +720,7 @@ function preview() {
   if (!m) return;
   machine.dataset.mode = 'handles';
   if (!dragHandle) rest = restBox(m); // held still while a point is dragged
-  handleView = drawMachine(machine, m, stillResult(m), 0, frame2(), hlKeys, undefined, specsOf(m), hideKeys, stressNow(0));
+  handleView = drawMachine(machine, m, stillResult(m), 0, frame2(), hlKeys, undefined, specsOf(m), hideKeys, stressNow(0), (g, v, w) => drawRuler(g, v, w));
   const g = machine.getContext('2d')!; // same transform drawMachine just set
   g.font = `12px ${FONT}`;
   const hs = handles(m);
@@ -625,6 +730,7 @@ function preview() {
     g.strokeStyle = css('--accent');
     g.lineWidth = 2;
     g.beginPath(); g.arc(x, y, 8, 0, 2 * Math.PI); g.stroke();
+    if (hd.dim && dragHandle?.label !== hd.label) continue; // its dimension says what it is
     g.fillStyle = css('--muted');
     g.strokeStyle = css('--bg'); // halo: the label stays readable over the machine
     g.lineWidth = 4;
@@ -632,6 +738,7 @@ function preview() {
     g.strokeText(hd.label, x + 13, y - 9);
     g.fillText(hd.label, x + 13, y - 9);
   }
+  syncTags(m);
 }
 
 // --- dimensions on the 2D drawing: click one, type the new value ---
@@ -789,6 +896,8 @@ function preview3d(v: View3d) {
   $('tools3d').hidden = !isFree() || mode !== 'model';
   if (!isFree() && tool3 !== 'move') setTool3('move'); // building tools belong to the free editor
   if ((!m || !m3) && !isFree()) return v.setHandles(undefined);
+  v.setBroken(undefined);
+  v.setStress(stressNow(0), one());
   if (m && m3) v.draw(m3, still3(m3), 0, bounds(), specsOf(m));
   else v.drawSketch(editor.get(), bounds()); // still being built: show the parts as drawn
   const status = (label?: string) => ($('node3d').textContent = label ? tr('Nó: {no}. Arraste as setas (ou use as do teclado; Enter confirma).', 'Node: {no}. Drag the arrows (or use the keyboard ones; Enter confirms).', { no: label }) : tr('Clique num ponto laranja para movê-lo (teclado: N escolhe um nó).', 'Click an orange point to move it (keyboard: N picks a node).'));
@@ -802,6 +911,7 @@ function preview3d(v: View3d) {
     });
   }
   if (!m || !m3) return;
+  syncTags(m);
   const hs = handles(m);
   const sling = m3.joints[m3.sling];
   const pinWorld = sling.kind === 'rope' && (sling.a === m3.projectile ? sling.b : sling.a) !== 'ground'
@@ -844,7 +954,8 @@ function run(play = mode !== 'model') {
   saveCurrent(design());
   record();
   const id = ++runId;
-  if (!is3d()) return show(play, m, simulate(m, { afterRelease: 1.5, loadEvery: 2 }));
+  // modelling in 3D: the planar solver answers at once, and agrees with the 3D one unless something pushes sideways
+  if (!is3d() || (!play && !Object.values(env3()).some(Boolean))) return show(play, m, simulate(m, { afterRelease: 1.5, loadEvery: 2 }));
   // the 3D view checks the structure with the planar shot's joint forces and the 3D solver's rod loads (they match in the
   // plane; the 3D ones add the sideways bending from a pin offset or crosswind). Sample k of both runs is the same step.
   const loads = simulate(m, { afterRelease: 0, frameEvery: 1e9, loadEvery: 2 }).loads;
@@ -931,7 +1042,7 @@ async function dispersion() {
 
 function show(play: boolean, m: Mechanism, r: Result, m3?: Mechanism3, r3?: Result3) {
   const sp = shotSpecs(), checks = checksFor(m, r, sp), by = breakMode(), pose = cockedOf(m);
-  const still = pose && assess(m, { loads: [pose.S] }, sp, by ?? 'rupture');
+  const clean = r, still = pose && assess(m, { loads: [pose.S] }, sp, by ?? 'rupture');
   let stages: Stage[] = [{ m, r, t0: 0, spec: sp, m3, r3 }], breaks: Break[] = [];
   if (by && checks?.[by].failure) {
     // what breaks goes on with the planar solver, also in the 3D view
@@ -943,10 +1054,7 @@ function show(play: boolean, m: Mechanism, r: Result, m3?: Mechanism3, r3?: Resu
   const broke = breaks.length > 0;
   showStats(r, m, { key: JSON.stringify(design()) + is3d(), lateral: broke ? undefined : r3?.lateral, broke });
   showEnergy(r, m, !isFree() && kindSel.value !== 'fiffer' ? params.longArm / params.shortArm : undefined);
-  
-  $('broke').hidden = !broke;
-  $('broke').textContent = broke ? tr('Quebrou {lista}. Reforce a peça na ficha dela.', 'Broke {lista}. Strengthen the part on its card.', { lista: breaks.map((b) => `${b.check.label} (t = ${br(b.t, 3)} s)`).join('; ') }) : '';
-  current = { m, r, b: bounds(), specs: chartSpecs(r, m), m3, r3, sketch: isFree() ? shape(editor.get()) : undefined, checks, stages, breaks, still };
+  current = { m, r, b: bounds(), specs: chartSpecs(r, m), m3, r3, sketch: isFree() ? shape(editor.get()) : undefined, checks, stages, breaks, still, film: film(stages, r), clean };
   view3d?.setBroken(undefined);
   showDataTable(current.specs);
   const land = r.release ? r.release.t + (r.flight.length - 1) * 1e-3 : 0, end = broke || !r.release ? Math.max(land, r.frames.at(-1)!.t) : land;
@@ -957,7 +1065,8 @@ function show(play: boolean, m: Mechanism, r: Result, m3?: Mechanism3, r3?: Resu
   if (play) machine.dataset.mode = 'play', timeline.start(0);
   else drawDock(0);
   renderInspector();
-  const names = Object.fromEntries(cardParts.map((p) => [p.id, p.title]));
+  const names = Object.fromEntries(cardParts.map((p) => [p.id, p.title])), f = breaks[0]?.check ?? checks?.[by ?? 'rupture'].failure, tight = checks && [...byPart(checks.rupture).values()].sort((a, b) => b.u - a.u)[0];
+  showWarning({ checked: !!checks, broke, fail: f && { part: titleOf(f.id), t: breaks[0]?.t ?? f.fail!.t }, tightest: tight && tight.u > 0 ? { part: titleOf(tight.id), fs: 1 / tight.u } : undefined });
   showStructure(checks, by, names, still, pose?.trigger);
   if (r.error) $('err').textContent = r.error; // last: redrawing the pose clears the line
 }
@@ -1035,17 +1144,19 @@ kindSel.addEventListener('change', () => {
   if (!isFree() && (!prev || prev === 'free' || KINDS[prev].preset || KINDS[next].preset)) Object.assign(params, defaultsFor(next)), (spec = {}), (edits = noEdits());
   edits.removed = []; // they were the other machine's
   hidden.clear();
-  selPart = zoom2 = undefined;
+  zoom2 = lastPart = undefined;
+  selPart = mode === 'model' && !isFree() ? 'arm' : undefined;
   if (isFree() && !editor.get()) editor.set(toSketch(build('fixed', defaults), { troughMu: defaults.troughMu }));
   buildForm();
   if (isFree()) setMode('model'), renderInspector();
-  else run();
+  else setMode(mode, false), run();
 });
 $('break').addEventListener('change', () => run());
 $('stress').addEventListener('change', () => { syncLegend(); if (!current && stressMode()) run(); else redraw(); });
 function syncLegend() {
-  $('legend').hidden = !stressMode();
-  if (is3d()) view3d!.setStress(stressNow(timeline.t));
+  $('legend').hidden = !stressMode() || (one() && !stressNow(0)?.size);
+  $('legend-of').textContent = one() ? tr('Esforço: {peca}', 'Load: {peca}', { peca: titleOf(selPart ?? '') }) : tr('Esforço ÷ resistência', 'Load ÷ strength');
+  if (is3d()) view3d!.setStress(stressNow(timeline.t), one());
 }
 
 function toFree() {
@@ -1088,7 +1199,8 @@ function load(d: Design) {
   prices = d.prices ?? {};
   if (!restoring) hidden.clear();
   $<HTMLSelectElement>('break').value = d.breakMode ?? '';
-  selPart = undefined;
+  lastPart = undefined;
+  selPart = mode === 'model' && d.kind !== 'free' ? 'arm' : undefined;
   if (!restoring) zoom2 = undefined;
   $<HTMLInputElement>('name').value = d.name;
   if (d.kind === 'free') editor.set(d.sketch ?? emptySketch());
@@ -1154,7 +1266,7 @@ const G_SHOT = tr('Disparo', 'Shot'), G_VIEW = tr('Vista', 'View'), G_MODE = tr(
 const DOCK_LABEL = { bom: tr('Lista de materiais', 'Parts list'), results: tr('Resultados', 'Results'), charts: tr('Gráficos', 'Charts'), energy: tr('Energia', 'Energy'), structure: tr('Estrutura', 'Structure') };
 const commands: Command[] = [
   { id: 'run', group: G_SHOT, label: tr('Disparar', 'Fire'), run: fire },
-  { id: 'play', group: G_SHOT, label: tr('Reproduzir ou pausar', 'Play or pause'), key: tr('Espaço', 'Space'), run: () => (fresh() ? timeline.toggle() : fire()) },
+  { id: 'play', group: G_SHOT, label: tr('Reproduzir ou pausar', 'Play or pause'), key: tr('Espaço', 'Space'), run: () => (mode !== 'model' && fresh() ? timeline.toggle() : fire()) },
   { id: 'step.back', group: G_SHOT, label: tr('Voltar 0,01 s', 'Back 0.01 s'), run: () => timeline.step(-1) },
   { id: 'step.fwd', group: G_SHOT, label: tr('Avançar 0,01 s', 'Forward 0.01 s'), run: () => timeline.step(1) },
   { id: 'dispersion', group: G_SHOT, label: tr('Dispersão de 40 tiros', 'Dispersion of 40 shots'), hint: tr('Dispersão: 40 tiros com pequenas variações de soltura, vento e pino, e onde eles caem', 'Dispersion: 40 shots with small changes in release, wind and pin, and where they land'), run: async () => { if (!is3d()) await setView(true); await dispersion(); } },
@@ -1171,7 +1283,7 @@ const commands: Command[] = [
   { id: 'proj.ortho', group: G_VIEW, label: tr('Sem perspectiva', 'Parallel'), hint: tr('Medidas iguais têm o mesmo tamanho na tela', 'Equal lengths look equal on screen'), run: setOrtho(true) },
   { id: 'style.real', group: G_VIEW, label: tr('Estilo realista', 'Realistic style'), hint: tr('Materiais, luz e sombra', 'Materials, light and shadow'), run: setStyle3('real') },
   { id: 'style.tech', group: G_VIEW, label: tr('Estilo técnico', 'Technical style'), hint: tr('Peças lisas com as arestas, como num desenho', 'Flat parts with their edges, as in a drawing'), run: setStyle3('tech') },
-  ...([['now', tr('Tensões no instante', 'Stresses at this instant')], ['max', tr('Maiores tensões do tiro', 'Highest stresses of the shot')], ['cocked', tr('Tensões com a máquina armada', 'Stresses with the machine cocked')], ['', tr('Sem mapa de tensões', 'No stress map')]] as [StressMode, string][]).map(([v, label]): Command => ({ id: `stress.${v || 'off'}`, group: G_VIEW, label, run: () => { $<HTMLSelectElement>('stress').value = v; $('stress').dispatchEvent(new Event('change')); } })),
+  ...([['part', tr('Tensões só na peça escolhida', 'Stresses on the chosen part only')], ['now', tr('Tensões no instante', 'Stresses at this instant')], ['max', tr('Maiores tensões do tiro', 'Highest stresses of the shot')], ['cocked', tr('Tensões com a máquina armada', 'Stresses with the machine cocked')], ['', tr('Sem mapa de tensões', 'No stress map')]] as [string, string][]).map(([v, label]): Command => ({ id: `stress.${v || 'off'}`, group: G_VIEW, label, run: () => { $<HTMLSelectElement>('stress').value = v; $('stress').dispatchEvent(new Event('change')); } })),
   { id: 'fit', group: G_VIEW, label: tr('Enquadrar a máquina', 'Fit the machine'), run: () => { if (is3d()) return view3d!.recenter(); zoom2 = undefined; if (isFree()) { editor.fit(); if (current) current.b = editor.bounds(); } redraw(); } },
   { id: 'panel.left', group: G_PANEL, label: tr('Mostrar ou esconder as peças', 'Show or hide the parts'), run: () => togglePanel('left') },
   { id: 'panel.right', group: G_PANEL, label: tr('Mostrar ou esconder as propriedades', 'Show or hide the properties'), run: () => togglePanel('right') },
@@ -1210,8 +1322,10 @@ function designCommands(): Command[] {
   const goTo = (id: string, field?: string) => () => {
     togglePanel('right', true);
     select(id || undefined);
-    if (mode === 'opt') setMode('model');
-    if (field) document.querySelector<HTMLElement>(field)?.focus();
+    if (mode === 'opt' || id) setMode('model');
+    const el = field ? document.querySelector<HTMLElement>(field) : null, box = el?.closest('details');
+    if (box) box.open = true;
+    el?.focus();
   };
   return [
     ...partsNow().flatMap((p) => [
@@ -1237,7 +1351,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 const saved = loadCurrent();
-const want = new URLSearchParams(location.search).get('kind') as Kind | null; // deep link from the article: ./?kind=walking
+const want = new URLSearchParams(location.search).get('kind') as Kind | null; // deep link from the article: lab.html?kind=walking
 let linked: Design | undefined; // a design shared by link: #d=…
 let linkErr = '';
 if (location.hash.startsWith('#d=')) {
@@ -1251,7 +1365,9 @@ if (location.hash.startsWith('#d=')) {
 }
 document.querySelector('[data-view="2d"]')!.setAttribute('aria-pressed', 'true');
 document.querySelector('[data-view="3d"]')!.setAttribute('aria-pressed', 'false');
-setMode('sim', false);
+mode = new URLSearchParams(location.search).get('mode') === 'model' ? 'model' : 'sim'; // the guide opens its examples in the workshop
+if (mode === 'model') selPart = 'arm';
+setMode(mode, false);
 if (linked) load(linked);
 else if (want && want in KINDS) {
   kindSel.value = want;
@@ -1265,5 +1381,6 @@ refreshSaved();
 // the drawing and the charts follow the size of their panels
 const sized = new ResizeObserver(() => redraw());
 sized.observe($('stage'));
+sized.observe(field);
 sized.observe($('dock'));
 setLayoutListener(redraw);

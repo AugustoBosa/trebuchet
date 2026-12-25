@@ -1,5 +1,5 @@
 import { css, fitCanvas, FONT } from './charts';
-import { axleEnds, frameMembers } from './frame';
+import { axleEnds, frameMembers, gapOf } from './frame';
 import { br } from './labels';
 import type { PartSpec } from './materials';
 import { camRope } from './physics/constraints';
@@ -138,7 +138,8 @@ export function flightPos(r: Result, t: number): Vec {
 
 // hl: keys of the selected part (b:i body, j:i joint, s:i spring, p:i crew pull), drawn in the accent color;
 // broken: the part that failed (red, with a ring where a bar cracked: body + local x)
-export function drawMachine(c: HTMLCanvasElement, m: Mechanism, r: Result, t: number, b: Bounds, hl?: Set<string>, broken?: { keys: Set<string>; body?: number; x?: number }, specs?: SpecOf, hide?: Set<string>, stress?: Map<string, number[]>): View {
+// under: drawn over the paper and below the machine, in place of the plain ground (film.ts)
+export function drawMachine(c: HTMLCanvasElement, m: Mechanism, r: Result, t: number, b: Bounds, hl?: Set<string>, broken?: { keys: Set<string>; body?: number; x?: number }, specs?: SpecOf, hide?: Set<string>, stress?: Map<string, number[]>, under?: (g: CanvasRenderingContext2D, v: View, w: number, h: number) => void): View {
   const { g, w, h } = fitCanvas(c);
   const v = view(w, h, b);
   const { line, disk } = painter(g, v);
@@ -156,7 +157,9 @@ export function drawMachine(c: HTMLCanvasElement, m: Mechanism, r: Result, t: nu
   g.clearRect(0, 0, w, h);
   g.lineCap = 'round';
 
-  drawGround(g, v, w, muted);
+  if (under) under(g, v, w, h);
+  else drawGround(g, v, w, muted);
+  g.lineCap = 'round';
   const dtF = r.frames.length > 1 ? r.frames[1].t - r.frames[0].t : 1;
   const f = r.frames[Math.min(r.frames.length - 1, Math.round(t / dtF))];
   m.joints.forEach((j, ji) => {
@@ -258,6 +261,31 @@ function jointPoint(m: Mechanism, q: Float64Array, j: Mechanism['joints'][number
   return world(q, j.a, j.pa);
 }
 
+// A point to hang a label on, for each thing a key names: x, y in the plane of the throw, z toward the viewer.
+// x: a place along a rod (its local coordinate); without it, somewhere clear of the joints
+export function anchorOf(m: Mechanism, q: Float64Array, key: string, specs?: SpecOf, x?: number): [number, number, number] | undefined {
+  const i = +key.slice(2), mid = (a: Vec, b: Vec): [number, number, number] => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 0];
+  if (key[0] === 'b') {
+    const s = m.bodies[i]?.shape;
+    return s && [...world(q, i, [s.kind === 'rod' ? (x ?? 0.18 * s.length) : 0, 0]), 0];
+  }
+  if (key[0] === 's') { const s = m.springs?.[i]; return s && mid(world(q, s.body, s.local), s.anchor); }
+  if (key[0] === 'p') { const s = m.pulls?.[i], a = s && world(q, s.body, s.local); return a && mid(a, [a[0], 0]); }
+  if (key[0] === 'l') { const s = m.loads?.[i]; return s && [...world(q, s.body, s.local), 0]; }
+  const j = m.joints[i];
+  if (!j) return undefined;
+  if (key[0] === 't') return j.kind === 'cam' && j.over ? [j.over[0], j.over[1] / 2, 0] : undefined;
+  const front = j.kind === 'pin' && j.b === 'ground' ? (gapOf(specs?.(key, 'frame')) * j.pb[1]) / 2 : 0;
+  if (key[0] === 'f') {
+    const leg = j.kind === 'pin' && j.b === 'ground' ? frameLines(j.pb, specs?.(key, 'frame'), i === m.axle).find(([, , k]) => k >= 0) : undefined;
+    return leg && [0.45 * leg[0][0] + 0.55 * leg[1][0], 0.45 * leg[0][1] + 0.55 * leg[1][1], front];
+  }
+  if (j.kind === 'rope') return mid(world(q, j.a, j.pa), j.b === 'ground' ? j.pb : world(q, j.b, j.pb));
+  if ((j.kind === 'pin' || j.kind === 'weld') && j.b !== 'ground' && (j.pa[0] || j.pa[1])) return mid(world(q, j.a, [0, 0]), world(q, j.b, j.pb));
+  if (j.kind === 'cam' && !j.over) return mid(world(q, j.a, [0, 0]), world(q, j.b, j.hub));
+  return [...jointPoint(m, q, j), front];
+}
+
 // the frame seen from the side: legs, ties and base (the braces hide behind the legs)
 const frameLines = (top: Vec, s: PartSpec | undefined, full: boolean): [Vec, Vec, number][] =>
   frameMembers(axleEnds(top[0], top[1], s), s, full).flatMap((x, i) => (x.a[2] > 0 && x.role !== 'brace' && x.role !== 'cross' ? [[[x.a[0], x.a[1]], [x.b[0], x.b[1]], i]] : []));
@@ -322,32 +350,4 @@ export function partAt(m: Mechanism, q: Float64Array, p: Vec, tol: number, b: Bo
     consider(`p:${i}`, segDist(p, a, [a[0], 0]), jb);
   });
   return best;
-}
-
-
-export function drawFlight(c: HTMLCanvasElement, r: Result, t: number, xMin: number) {
-  if (!c.clientWidth) return; // in a closed panel
-  const { g, w, h } = fitCanvas(c);
-  g.clearRect(0, 0, w, h);
-  if (!r.release) return;
-  const xs = r.flight.map((q) => q[0]);
-  const top = Math.max(...r.flight.map((q) => q[1]));
-  const x0 = Math.min(xMin, ...xs);
-  const x1 = Math.max(10, ...xs) * 1.05;
-  const { P } = view(w, h, { x0, x1, y0: -2, y1: top * 1.15 + 2 });
-  g.strokeStyle = css('--muted');
-  g.lineWidth = 1;
-  g.beginPath(); g.moveTo(...P([x0, 0])); g.lineTo(...P([x1, 0])); g.stroke();
-  g.setLineDash([4, 4]);
-  g.beginPath();
-  r.flight.forEach((q, i) => (i ? g.lineTo(...P(q)) : g.moveTo(...P(q))));
-  g.stroke();
-  g.setLineDash([]);
-  g.fillStyle = css('--accent');
-  const pos = t >= r.release.t ? flightPos(r, t) : r.release.p;
-  g.beginPath(); g.arc(...P(pos), 4, 0, 2 * Math.PI); g.fill();
-  g.fillStyle = css('--ink');
-  g.font = '600 12px ' + FONT;
-  const label = `${br(r.range, 1)} m`;
-  g.fillText(label, Math.min(P([r.range, 0])[0] - 20, w - g.measureText(label).width - 2), P([0, 0])[1] + 16);
 }

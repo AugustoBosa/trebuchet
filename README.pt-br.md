@@ -7,7 +7,7 @@ Simulador de trebuchets no navegador (Vite + TypeScript, sem servidor): 14 tipos
 
 ```bash
 npm install
-npm run dev      # laboratório em http://localhost:5173 (a página `learn.html` explica a física)
+npm run dev      # http://localhost:5173: início; `lab.html` é o simulador e `learn.html`, o guia
 npm test         # vitest
 npm run build    # tsc + vite build
 ```

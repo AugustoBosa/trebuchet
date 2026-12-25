@@ -14,7 +14,7 @@ export async function translatePage() {
   if (idioma !== 'pt') {
     try {
       const { default: text } = await LEARN[idioma]();
-      document.title = tr('A Física do Trebuchet', 'The Physics of the Trebuchet');
+      document.title = tr('Guia do Laboratório de Trebuchets', 'Trebuchet Lab Guide');
       document.querySelectorAll<HTMLElement>('[data-ta]').forEach((el) => el.setAttribute('aria-label', text[el.dataset.ta!]));
       document.querySelectorAll<HTMLElement>('[data-t]').forEach((el) => {
         const math = [...el.querySelectorAll('.itex')].map((x) => x.outerHTML);

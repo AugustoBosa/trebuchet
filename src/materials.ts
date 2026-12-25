@@ -146,6 +146,8 @@ export const SIZES: { label: string; metal: boolean; spec: PartSpec }[] = [
   { label: tr('Pontalete 7 × 7 cm', 'Prop 7 × 7 cm'), metal: false, spec: { shape: 'rect', b: cm(7), h: cm(7) } },
   { label: tr('Vigota 6 × 12 cm', 'Joist 6 × 12 cm'), metal: false, spec: { shape: 'rect', b: cm(6), h: cm(12) } },
   { label: tr('Viga 6 × 16 cm', 'Beam 6 × 16 cm'), metal: false, spec: { shape: 'rect', b: cm(6), h: cm(16) } },
+  { label: tr('Viga 8 × 16 cm', 'Beam 8 × 16 cm'), metal: false, spec: { shape: 'rect', b: cm(8), h: cm(16) } },
+  { label: tr('Viga 10 × 20 cm', 'Beam 10 × 20 cm'), metal: false, spec: { shape: 'rect', b: cm(10), h: cm(20) } },
   { label: tr('Pilar 10 × 10 cm', 'Post 10 × 10 cm'), metal: false, spec: { shape: 'rect', b: cm(10), h: cm(10) } },
   { label: tr('Pilar 15 × 15 cm', 'Post 15 × 15 cm'), metal: false, spec: { shape: 'rect', b: cm(15), h: cm(15) } },
   { label: tr('Roliço Ø 10 cm', 'Log Ø 10 cm'), metal: false, spec: { shape: 'round', d: cm(10) } },

@@ -9,8 +9,12 @@ import { fly } from './physics/ballistics';
 import { G } from './physics/model';
 import { simulate } from './physics/solver';
 import { evaluate, FAST_DT, linspace } from './optimize';
+import { stressMap } from './app/stress';
+import { barMat } from './materials';
+import { checksFor, presetSpecs, statusOf, type Spec } from './parts';
 import { build, defaults, defaultsFor, KINDS, type Kind, type Params } from './presets';
 import { drawMachine, view } from './render';
+import { byPart } from './structure';
 import { apply3d, lift } from './physics3d/lift';
 import { simulate3 } from './physics3d/solver3';
 
@@ -163,26 +167,36 @@ $('models').innerHTML = KIND_IDS.map((k) => {
   const n = NOTES[k];
   const li = (a: string[]) => a.map((t) => `<li>${t}</li>`).join('');
   return `<article class="model" id="m-${k}">
-    <header><h3>${KINDS[k].label}</h3><span class="chip">${n.era}</span></header>
+    <header><h2>${KINDS[k].label}</h2><span class="chip">${n.era}</span></header>
     <div class="txt"><p>${KINDS[k].info}</p>
-      <div class="pc"><div class="pro"><h4>${tr('Pontos fortes', 'Strengths')}</h4><ul>${li(n.pro)}</ul></div><div class="con"><h4>${tr('Limitações', 'Limitations')}</h4><ul>${li(n.con)}</ul></div></div>
-      <a class="open" href="./?kind=${k}">${tr('Abrir no laboratório', 'Open in the lab')} →</a></div>
+      <div class="pc"><div class="pro"><h3>${tr('Pontos fortes', 'Strengths')}</h3><ul>${li(n.pro)}</ul></div><div class="con"><h3>${tr('Limitações', 'Limitations')}</h3><ul>${li(n.con)}</ul></div></div>
+      <a class="open" href="./lab.html?kind=${k}">${tr('Abrir o simulador', 'Open the simulator')}</a></div>
     <div class="fig"><div class="mini" data-kind="${k}" data-fields="${n.knobs.join(',')}" data-params='${JSON.stringify(KINDS[k].preset ?? {})}' data-chart></div></div>
   </article>`;
 }).join('');
 
-// --- index: sections plus one entry per model; the current one is highlighted
-const secs = [...document.querySelectorAll<HTMLElement>('.sec[id]')];
-$('toc').insertAdjacentHTML('beforeend', `<h2>${tr('Neste guia', 'In this guide')}</h2>` + secs.map((s) =>
-  `<a href="#${s.id}">${s.querySelector('h2')!.textContent}</a>` +
-  (s.id === 'modelos' ? `<div class="sub">${KIND_IDS.map((k) => `<a href="#m-${k}">${KINDS[k].label}</a>`).join('')}</div>` : '')).join(''));
-const tocLinks = new Map([...$('toc').querySelectorAll('a[href^="#"]')].map((a) => [a.getAttribute('href')!.slice(1), a]));
-const spy = new IntersectionObserver((es) => es.forEach((e) => {
-  if (!e.isIntersecting) return;
-  tocLinks.forEach((l) => l.removeAttribute('aria-current'));
-  tocLinks.get(e.target.id)?.setAttribute('aria-current', 'true');
-}), { rootMargin: '0px 0px -70% 0px' });
-[...secs, ...document.querySelectorAll('.model')].forEach((el) => spy.observe(el));
+// --- one chapter at a time: #id opens a chapter, #m-kind a model in its chapter, a theme or nothing the index
+const secs = [...document.querySelectorAll<HTMLElement>('.sec[id]')], titleOf = (id: string) => document.querySelector(`#${id} > h1`)!.textContent!;
+const ALL = `<a href="#">${tr('Todos os temas', 'All topics')}</a>`;
+const chapters = [...document.querySelectorAll<HTMLAnchorElement>('.chapters li a')].map((a) => a.hash.slice(1));
+for (const id of chapters) document.querySelector(`.chapters a[href="#${id}"] strong`)!.textContent = titleOf(id);
+$('toc').innerHTML = ALL + [...document.querySelectorAll('.chapters section')].map((s) => `<b>${s.querySelector('h2')!.textContent}</b>` + [...s.querySelectorAll<HTMLAnchorElement>('li a')].map((a) =>
+  `<a href="${a.hash}">${titleOf(a.hash.slice(1))}</a>` + (a.hash === '#modelos' ? `<div class="sub" hidden>${KIND_IDS.map((k) => `<a href="#m-${k}">${KINDS[k].label}</a>`).join('')}</div>` : '')).join('')).join('');
+chapters.forEach((id, i) => $(id).insertAdjacentHTML('beforeend', `<p class="next full">${chapters[i + 1] ? `<a class="btn" href="#${chapters[i + 1]}">${tr('A seguir: {t}', 'Next: {t}', { t: titleOf(chapters[i + 1]) })}</a>` : ''}${ALL.replace('<a', '<a class="btn"')}</p>`));
+const PAGE = document.title;
+function route() {
+  const id = location.hash.slice(1), goal = id ? document.getElementById(id) : null, sec = goal?.closest<HTMLElement>('.sec') ?? undefined;
+  $('indice').hidden = !!sec;
+  for (const s of secs) s.hidden = s !== sec;
+  document.body.classList.toggle('reading', !!sec);
+  document.title = sec ? `${titleOf(sec.id)} · ${PAGE}` : PAGE;
+  $('toc').querySelectorAll('a').forEach((a) => (a.hash === (sec ? `#${id}` : '') ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+  $('toc').querySelector<HTMLElement>('.sub')!.hidden = sec?.id !== 'modelos';
+  redraws.forEach((f) => f()); // the figures of a hidden chapter had no size to draw at
+  if (goal && goal !== sec) goal.scrollIntoView();
+  else scrollTo(0, 0);
+}
+addEventListener('hashchange', route);
 
 // --- crosswind drift in 3D (section 10): no correction, release pin 25 cm off center, machine aimed 1°
 {
@@ -221,6 +235,34 @@ const spy = new IntersectionObserver((es) => es.forEach((e) => {
     cv.addEventListener('mouseleave', () => draw());
   });
 }
+
+// --- the arm in four sizes: the same check the lab makes, at the worst moment of the shot
+lazy($('arm'), () => {
+  const cv = $<HTMLCanvasElement>('arm'), SIZES: [number, number][] = [[0.096, 0.096], [0.06, 0.16], [0.08, 0.16], [0.1, 0.2]], rho = barMat('euc-citriodora').rho;
+  let pick = 0;
+  const at = SIZES.map(([b, h]) => () => {
+    const d = defaultsFor('hinged'), p = { ...d, armMass: rho * b * h * (d.longArm + d.shortArm) }, spec: Spec = { arm: { mat: 'euc-citriodora', shape: 'rect', b, h } };
+    const m = build('hinged', p), r = simulate(m, { afterRelease: 0, loadEvery: 4 }), c = byPart(checksFor(m, r, spec)!.rupture).get('arm')!;
+    const stress = new Map([...stressMap([{ m, r, t0: 0, spec }], 0, 'max', 'rupture')!].filter(([k]) => k === 'b:0'));
+    return { m, r, fs: 1 / c.u, fail: c.u > 1 ? c.fail : undefined, stress, specs: presetSpecs(m, spec) };
+  });
+  const done: ReturnType<(typeof at)[number]>[] = [];
+  const size = ([b, h]: [number, number]) => `${br(100 * b)} × ${br(100 * h)}`;
+  const draw = () => {
+    const o = (done[pick] ??= at[pick]());
+    // every size at the moment the thinnest one snaps
+    drawMachine(cv, o.m, o.r, (done[0] ??= at[0]()).fail!.t, { x0: -5.6, x1: 3.4, y0: -0.5, y1: 7.6 }, undefined, o.fail && { keys: new Set(), body: 0, x: o.fail.x }, o.specs, undefined, o.stress);
+    $('arm-seg').innerHTML = SIZES.map((s, i) => `<button type="button" data-i="${i}" aria-pressed="${i === pick}">${size(s)}</button>`).join('');
+    $('arm-out').className = statusOf(o.fs);
+    $('arm-out').textContent = `${o.fs < 1 ? tr('Fator de segurança {n}: quebra.', 'Safety factor {n}: it breaks.', { n: br(o.fs, 2) }) : tr('Fator de segurança {n}: não quebra.', 'Safety factor {n}: it does not break.', { n: br(o.fs, 2) })} ${tr('Alcance de {r} m.', 'Range of {r} m.', { r: br(o.r.range, 0) })}`;
+  };
+  $('arm-seg').addEventListener('click', (e) => {
+    const i = (e.target as HTMLElement).dataset.i;
+    if (i) (pick = Number(i)), draw(), $('arm-seg').querySelector<HTMLElement>('[aria-pressed=true]')!.focus();
+  });
+  redraws.push(draw);
+  draw();
+});
 
 // --- timeline (section 1)
 const EVENTS = [
@@ -364,6 +406,8 @@ lazy($('rank'), () => setTimeout(() => {
     <span>${br(r.range, 0)} m · η ${br(100 * r.eff, 0)}% · ${AXLE} ${br(r.axle / 1000, 1)} kN</span></div>`).join('');
 }));
 
+// before the pages open: a figure sizes itself to a visible box
 document.querySelectorAll<HTMLElement>('.mini').forEach(mini);
 document.querySelectorAll<HTMLElement>('.compare').forEach(compare);
 sizeCanvases(); // after .mini built its canvases
+route();

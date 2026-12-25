@@ -49,7 +49,9 @@ export function createView3d(canvas: HTMLCanvasElement) {
     stage.look(style, span0 || 10, camera === ortho);
     renderer.render(scene, camera);
     if (roomy()) cube.render(renderer, camera, w);
+    onView();
   };
+  let onView = () => {}; // the camera moved or the drawing changed: labels laid over it follow
   controls.addEventListener('change', render);
   // parallel projection: the frustum is as tall as the perspective view is at the target, so switching keeps the size
   function lens() {
@@ -205,7 +207,7 @@ export function createView3d(canvas: HTMLCanvasElement) {
   let onPart: ((key: string | undefined) => void) | undefined;
   let hl = new Set<string>(), hide = new Set<string>();
   // the stress map: one small texture per part, laid from end to end along it (uv1)
-  let stress: Map<string, number[]> | undefined;
+  let stress: Map<string, number[]> | undefined, alone = false; // alone: one part's map, the others keep their materials
   const heats = new Map<string, { mat: THREE.MeshBasicMaterial; tex: THREE.DataTexture }>();
   const COLD = new THREE.MeshBasicMaterial({ color: 0x9a9f9f, toneMapped: false }); // not checked: weights, the stone
   function heatOf(key: string, u: number[]) {
@@ -240,8 +242,8 @@ export function createView3d(canvas: HTMLCanvasElement) {
       o.userData.mat ??= obj.material;
       const tech = style !== 'tech' ? o.userData.mat : o.userData.rope ? techRope : techMat;
       const u = stress?.get((o.userData.heat as string | undefined) ?? key);
-      obj.material = showBroken && broken!.keys.has(key) ? badMat : stress && !o.userData.long ? (u ? heatOf((o.userData.heat as string | undefined) ?? key, u) : COLD) : hl.has(key) ? hlMat : tech;
-      o.children.forEach((c) => (c.visible = c.userData.cap ? !!section : style === 'tech' || !!stress));
+      obj.material = showBroken && broken!.keys.has(key) ? badMat : stress && !o.userData.long && (u || !alone) ? (u ? heatOf((o.userData.heat as string | undefined) ?? key, u) : COLD) : hl.has(key) ? hlMat : tech;
+      o.children.forEach((c) => (c.visible = c.userData.cap ? !!section : style === 'tech' || (!!stress && !alone)));
     });
     const planes = section ? [plane] : null;
     built?.machine.traverse((o) => {
@@ -559,9 +561,9 @@ export function createView3d(canvas: HTMLCanvasElement) {
       render();
     },
     // utilization by drawing key (structure.ts stressOf), or undefined for the parts' own finishes
-    setStress(s: Map<string, number[]> | undefined) {
+    setStress(s: Map<string, number[]> | undefined, one = false) {
       if (!s && !stress) return;
-      stress = s;
+      (stress = s), (alone = one);
       paint();
     },
     // the part that breaks at time t (red from then on; a ball where a bar cracks), or undefined
@@ -685,6 +687,12 @@ export function createView3d(canvas: HTMLCanvasElement) {
       place(c, new THREE.Vector3(-0.5, 0.9, 0.6).multiplyScalar(d));
       render();
     },
+    // where a point of the machine is on screen, px
+    project(p: V3): [number, number] {
+      const s = new THREE.Vector3(...p).applyMatrix4(handleRoot.matrixWorld).project(camera);
+      return [((s.x + 1) / 2) * canvas.clientWidth, ((1 - s.y) / 2) * cssHeight(canvas)];
+    },
+    setViewListener: (f: () => void) => (onView = f),
     // back to the default view of the machine
     recenter() {
       if (!built) return;
@@ -738,7 +746,7 @@ export function createView3d(canvas: HTMLCanvasElement) {
       events = on;
       nodeGroup.children.forEach((o) => (o as THREE.Mesh).geometry.dispose());
       nodeGroup.clear();
-      const rad = 0.009 * (span0 || 10);
+      const rad = 0.0055 * (span0 || 10);
       for (const h of handles) {
         const s = new THREE.Mesh(new THREE.SphereGeometry(rad, 16, 12), nodeMat);
         s.renderOrder = 1;

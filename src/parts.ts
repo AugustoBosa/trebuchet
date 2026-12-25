@@ -56,8 +56,10 @@ export type Input =
   | { kind: 'number'; value: number; min?: number; max?: number; step?: number; unit?: string; set: (v: number) => void }
   | { kind: 'select'; value: string; options: [string, string][]; set: (v: string) => void }
   | { kind: 'text'; value: string; set: (v: string) => void };
-export interface Row { label: string; value?: string; hint?: string; note?: string; input?: Input; status?: Status }
+export interface Row { g?: 'mat' | 'check'; sec?: PartSpec; label: string; value?: string; hint?: string; note?: string; input?: Input; status?: Status }
 export interface Part { id: string; title: string; keys: string[]; rows: Row[]; note?: string }
+
+const tag = (g: Row['g'], rows: Row[]): Row[] => rows.map((r) => ({ ...r, g })); // which group of the card they go in
 
 // --- formatting ---
 const fmt = (v: number, d = 2) => (Math.abs(v) >= 1000 ? v.toFixed(0) : +v.toPrecision(4) === Math.round(v) ? String(Math.round(v)) : br(v, d));
@@ -81,7 +83,7 @@ export function pinCheck(force: number, r: number, fy: number) {
   return { tau, fs: fy / Math.sqrt(3) / tau };
 }
 const fsRows = (fs: number, okAt = 2, note?: string): Row[] =>
-  Number.isFinite(fs) ? [{ label: tr('Fator de segurança', 'Safety factor'), value: `${fmt(fs, 2)} · ${statusText(statusOf(fs, okAt), okAt)}`, status: statusOf(fs, okAt), note }] : [];
+  Number.isFinite(fs) ? [{ g: 'check', label: tr('Fator de segurança', 'Safety factor'), value: `${fmt(fs, 2)} · ${statusText(statusOf(fs, okAt), okAt)}`, status: statusOf(fs, okAt), note }] : [];
 
 // Bar material + section rows. Without a stored section, a square one is estimated from the mass (shown as such);
 // editing material or section sets the mass to ρ·b·h·L.
@@ -106,7 +108,7 @@ function sectionRows(spec: PartSpec, attach: () => void, o: { def: string; est: 
   const size = sizes.find((z) => same(z.spec, eff));
   const rows: Row[] = [
     { label: tr('Material', 'Material'), hint: mat.note ? tr('Valores estimados: {quais}', 'Estimated values: {quais}', { quais: mat.note }) : undefined, input: { kind: 'select', value: key, options: [...sel(BAR_MATS), [NEW_MAT, tr('novo material…', 'new material…')]], set: (v) => (fix(), (spec.mat = v), apply()) } },
-    { label: tr('Bitola comercial', 'Stock size'), input: { kind: 'select', value: size?.label ?? '', options: [['', tr('personalizada', 'custom')], ...sizes.map((z): [string, string] => [z.label, z.label])], set: (v) => {
+    { sec: eff, label: tr('Bitola comercial', 'Stock size'), input: { kind: 'select', value: size?.label ?? '', options: [['', tr('personalizada', 'custom')], ...sizes.map((z): [string, string] => [z.label, z.label])], set: (v) => {
       const z = sizes.find((x) => x.label === v);
       if (!z) return;
       for (const k of ['shape', 'b', 'h', 'd', 't'] as const) delete spec[k];
@@ -128,7 +130,7 @@ function sectionRows(spec: PartSpec, attach: () => void, o: { def: string; est: 
     const mm = mat.rho * section(eff).A * o.L;
     rows.push({ label: tr('Massa pela seção (ρ·A·L)', 'Mass from the section (ρ·A·L)'), value: `${fmt(mm)} kg${o.mass !== undefined && Math.abs(mm - o.mass) > 0.01 * o.mass ? ` (${tr('atual', 'current')}: ${fmt(o.mass)} kg)` : ''}` });
   }
-  return rows;
+  return tag('mat', rows);
 }
 
 // the structural checks of one part under both criteria (structure.ts), worst first
@@ -138,7 +140,7 @@ function checkRows(a: Checks | undefined, id: string): Row[] {
   return a.rupture.checks.filter((c) => c.id === id).sort((x, y) => y.u - x.u).map((c): Row => {
     const d = a.design.checks.find((x) => x.id === id && x.label === c.label);
     const fr = 1 / c.u, fd = d ? 1 / d.u : Infinity;
-    return { label: c.label, value: tr('FS {r} ruptura · {d} projeto', 'SF {r} rupture · {d} design', { r: fmt(fr, 2), d: fmt(fd, 2) }), status: fr < 1 ? 'fail' : fd < 1 ? 'warn' : 'ok', note: `${tr('Ruptura', 'Rupture')}: ${c.detail}.${d ? ` ${tr('Projeto (NBR, cargas × 1,4)', 'Design (NBR, loads × 1.4)')}: ${d.detail}.` : ''}` };
+    return { g: 'check', label: c.label, value: tr('FS {r} ruptura · {d} projeto', 'SF {r} rupture · {d} design', { r: fmt(fr, 2), d: fmt(fd, 2) }), status: fr < 1 ? 'fail' : fd < 1 ? 'warn' : 'ok', note: `${tr('Ruptura', 'Rupture')}: ${c.detail}.${d ? ` ${tr('Projeto (NBR, cargas × 1,4)', 'Design (NBR, loads × 1.4)')}: ${d.detail}.` : ''}` };
   });
 }
 
@@ -171,14 +173,15 @@ function ropeRows(spec: PartSpec, attach: () => void, force: number | undefined,
   const c = ropeCheck(force ?? 0, d, mat.su);
   const brk = ropeBreaking(spec);
   rows.push({ label: spec.F ? tr('Carga de ruptura (catálogo)', 'Breaking load (catalog)') : tr('Carga de ruptura (≈ σᵤ·πd²/4)', 'Breaking load (≈ σᵤ·πd²/4)'), value: kN(spec.F ? brk : c.breaking) });
-  if (checks?.length) return [...rows, ...checks];
-  if (force) rows.push({ label: tr('Pico de tração', 'Peak tension'), value: kN(force) }, ...fsRows(brk / force, 5));
-  return rows;
+  const mats = tag('mat', rows);
+  if (checks?.length) return [...mats, ...checks];
+  if (force) mats.push({ label: tr('Pico de tração', 'Peak tension'), value: kN(force) }, ...fsRows(brk / force, 5));
+  return mats;
 }
 
 function pinRows(spec: PartSpec, attach: () => void, r: number, force: number | undefined, checks?: Row[]): Row[] {
   const key = matKey(spec.mat, DEF_PIN), mat = BAR_MATS[key];
-  const rows: Row[] = [{ label: tr('Material do eixo', 'Axle material'), input: { kind: 'select', value: key, options: metals().map((k): [string, string] => [k, BAR_MATS[k].label]), set: (v) => ((spec.mat = v), attach()) } }];
+  const rows: Row[] = [{ g: 'mat', label: tr('Material do eixo', 'Axle material'), input: { kind: 'select', value: key, options: metals().map((k): [string, string] => [k, BAR_MATS[k].label]), set: (v) => ((spec.mat = v), attach()) } }];
   if (checks?.length) return [...rows, ...checks];
   if (force) {
     const c = pinCheck(force, r, mat.fm);

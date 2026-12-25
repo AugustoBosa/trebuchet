@@ -28,15 +28,15 @@ const tools3d = () => ([
 const html = () => `
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">${Object.entries(SYMBOLS).map(([k, v]) => `<symbol id="i-${k}" viewBox="0 0 16 16">${v}</symbol>`).join('')}</svg>
 <header class="top">
-  <h1>${tr('Laboratório de Trebuchets', 'Trebuchet Lab')}</h1>
-  <div class="kind"><select id="kind" aria-label="${tr('Tipo de trebuchet', 'Trebuchet type')}"></select>${cmd('about', icon('info'), 'ghost icon-btn')}</div>
+  <h1><a class="logo" href="./" title="${tr('Página inicial', 'Home page')}">Trebuchets</a></h1>
+  <select id="kind" aria-label="${tr('Tipo de trebuchet', 'Trebuchet type')}"></select>
   <div class="seg" id="modes" role="group" aria-label="${tr('Modo', 'Mode')}">
     ${cmd('mode.model', tr('Modelar', 'Model'), '', 'data-mode="model"')}${cmd('mode.sim', tr('Simular', 'Simulate'), '', 'data-mode="sim"')}${cmd('mode.opt', tr('Otimizar', 'Optimize'), '', 'data-mode="opt"')}
   </div>
   <div class="grp">${cmd('undo', icon('undo'), 'ghost icon-btn', 'id="undo" disabled')}${cmd('redo', icon('redo'), 'ghost icon-btn', 'id="redo" disabled')}</div>
-  <button type="button" class="ghost find" data-cmd="palette">${icon('search')}<span>${tr('Buscar comando ou medida', 'Find a command or value')}</span><kbd>Ctrl K</kbd></button>
+  <button type="button" class="ghost icon-btn find" data-cmd="palette">${icon('search')}</button>
   <button type="button" class="ghost" id="file-btn" popovertarget="file-menu">${icon('file')} <span>${tr('Projeto', 'Project')}</span></button>
-  <a href="./learn.html">${tr('A física por trás', 'The physics behind it')}</a>
+  <a class="btn" href="./learn.html">${tr('Guia', 'Guide')}</a>
   <span id="lang"></span>
 </header>
 
@@ -61,25 +61,27 @@ const html = () => `
     <div id="tree"></div>
     <div class="panel-foot" id="tree-foot">
       <div id="add-tools" role="group" aria-label="${tr('Acrescentar peça', 'Add a part')}"><span>${tr('Acrescentar', 'Add')}</span>${cmd('add.bar', tr('Barra', 'Bar'))}${cmd('add.mass', tr('Massa', 'Mass'))}${cmd('add.rope', tr('Corda', 'Rope'))}${cmd('add.load', tr('Carga', 'Load'))}</div>
-      ${cmd('show-all', tr('Mostrar todas', 'Show all'), 'ghost', 'hidden')}${cmd('restore', tr('Devolver peças retiradas', 'Put removed parts back'), 'ghost', 'hidden')}${cmd('to-free', tr('Copiar para o editor livre', 'Copy to the free editor'))}${cmd('new-sketch', tr('Novo esboço vazio', 'New empty sketch'))}</div>
+      ${cmd('show-all', tr('Mostrar todas', 'Show all'), 'ghost', 'hidden')}${cmd('restore', tr('Devolver peças retiradas', 'Put removed parts back'), 'ghost', 'hidden')}${cmd('to-free', tr('Copiar para o editor livre', 'Copy to the free editor'))}${cmd('new-sketch', tr('Novo esboço vazio', 'New empty sketch'))}${cmd('dock.bom', tr('Lista de materiais', 'Parts list'))}</div>
   </aside>
   ${sep('sep-l', 'l', tr('Largura do painel de peças', 'Width of the parts panel'))}
 
   <section id="stage" aria-label="${tr('Desenho', 'Drawing')}">
     <canvas id="machine" class="fill" role="img" aria-label="${tr('Desenho da máquina e animação do disparo. Clique numa peça para abrir a ficha dela. Clique numa cota para mudar a medida; roda para aproximar, arraste o fundo para mover.', 'Drawing of the machine and animation of the shot. Click a part to open its card. Click a dimension to change it; wheel to zoom, drag the background to pan.')}"></canvas>
     <canvas id="machine3d" class="fill" role="img" aria-label="${tr('Vista 3D da máquina e do disparo. Mouse: arraste para girar, roda para aproximar. Teclado: setas deslocam a câmera, Shift mais setas giram, mais e menos aproximam, 0 recentraliza; no modo Modelar, N escolhe o próximo nó, setas e PageUp ou PageDown o movem (Shift: passo fino), Enter confirma, Esc solta. Clique numa peça (sem arrastar) para abrir a ficha dela.', '3D view of the machine and the shot. Mouse: drag to turn, wheel to zoom. Keyboard: arrows pan the camera, Shift plus arrows turn it, plus and minus zoom, 0 recenters; in Model mode, N picks the next node, arrows and PageUp or PageDown move it (Shift: fine step), Enter confirms, Esc lets go. Click a part (without dragging) to open its card.')}" hidden></canvas>
+    <div id="tags" aria-hidden="true"></div>
     <input type="number" id="dim-in" hidden>
     <div id="viewbar">
-      ${cmd('panel.left', icon('left'), 'ghost icon-btn', 'aria-controls="left"')}
       <div class="seg" role="group" aria-label="${tr('Vista', 'View')}">${cmd('view.2d', '2D', '', 'data-view="2d"')}${cmd('view.3d', '3D', '', 'data-view="3d"')}</div>
       ${cmd('fit', icon('fit'), 'ghost icon-btn', 'id="fit"')}
-      <button type="button" class="ghost" id="look-btn" popovertarget="look" hidden>${icon('cube')} <span>${tr('Exibição', 'Display')}</span></button>
-      <select id="stress" aria-label="${tr('Mapa de tensões', 'Stress map')}"><option value="">${tr('Sem mapa de tensões', 'No stress map')}</option><option value="now">${tr('Tensões no instante', 'Stresses at this instant')}</option><option value="max">${tr('Maiores tensões do tiro', 'Highest stresses of the shot')}</option><option value="cocked">${tr('Tensões com a máquina armada', 'Stresses with the machine cocked')}</option></select>
-      <div id="legend" hidden><span>${tr('Esforço ÷ resistência', 'Load ÷ strength')}</span><i aria-hidden="true"></i><div aria-hidden="true"><b>0</b><b>½</b><b>1</b><b>&gt; 1</b></div></div>
-      ${cmd('dispersion', tr('Dispersão', 'Dispersion'), 'ghost', 'id="disp3d" hidden')}
+      <button type="button" class="ghost" id="look-btn" popovertarget="look">${icon('cube')} <span>${tr('Exibição', 'Display')}</span></button>
       <span id="tools3d" role="toolbar" aria-label="${tr('Ferramentas de construção em 3D', '3D building tools')}" hidden>${tools3d()}</span>
     </div>
     <div id="look" popover aria-label="${tr('Exibição', 'Display')}">
+      <h2>${tr('Cores do esforço', 'Load colors')}</h2>
+      <select id="stress" aria-label="${tr('Mapa de tensões', 'Stress map')}"><option value="part" selected>${tr('Só na peça escolhida', 'Only on the chosen part')}</option><option value="now">${tr('Tensões no instante', 'Stresses at this instant')}</option><option value="max">${tr('Maiores tensões do tiro', 'Highest stresses of the shot')}</option><option value="cocked">${tr('Tensões com a máquina armada', 'Stresses with the machine cocked')}</option><option value="">${tr('Sem mapa de tensões', 'No stress map')}</option></select>
+      <h2>${tr('Painéis', 'Panels')}</h2>
+      <div class="row">${cmd('panel.left', tr('Peças', 'Parts'), 'ghost', 'aria-controls="left"')}${cmd('panel.right', tr('Propriedades', 'Properties'), 'ghost', 'aria-controls="right"')}</div>
+      <div id="look3d" hidden>
       <h2>${tr('Olhar de', 'Look from')}</h2>
       <div class="seg" role="group">${cmd('look.side', tr('Lado', 'Side'), '')}${cmd('look.front', tr('Frente', 'Front'), '')}${cmd('look.top', tr('Topo', 'Top'), '')}${cmd('look.iso', tr('Isométrica', 'Isometric'), '')}</div>
       <h2>${tr('Projeção', 'Projection')}</h2>
@@ -88,20 +90,25 @@ const html = () => `
       <div class="seg" role="group">${cmd('style.real', tr('Realista', 'Realistic'), '', 'data-style="real" aria-pressed="true"')}${cmd('style.tech', tr('Técnico', 'Technical'), '', 'data-style="tech" aria-pressed="false"')}</div>
       <h2>${tr('Corte', 'Section cut')}</h2>
       <div class="row"><select id="cut" aria-label="${tr('Plano de corte', 'Cut plane')}"><option value="">${tr('Sem corte', 'No cut')}</option><option value="z">${tr('Ao longo do tiro', 'Along the shot')}</option><option value="x">${tr('Através do tiro', 'Across the shot')}</option><option value="y">${tr('Horizontal', 'Horizontal')}</option></select><input type="range" id="cut-at" min="0" max="100" value="50" disabled aria-label="${tr('Posição do corte', 'Position of the cut')}"></div>
+      <h2>${tr('Dispersão', 'Dispersion')}</h2>
+      ${cmd('dispersion', tr('Dispersão de 40 tiros', 'Dispersion of 40 shots'), 'ghost', 'id="disp3d"')}
+      </div>
     </div>
     <dl id="block" aria-label="${tr('Resultado do tiro', 'Shot result')}" aria-live="polite"></dl>
-    ${cmd('panel.right', icon('right'), 'ghost icon-btn', 'id="right-btn" aria-controls="right"')}
-    <div id="notes"><p id="err" role="alert"></p><p id="broke" role="alert" hidden></p><p id="node3d" aria-live="polite"></p><p id="free-status" aria-live="polite" hidden></p></div>
+    <div id="corner"><div id="notes"><p id="err" role="alert"></p><p id="node3d" aria-live="polite"></p><p id="free-status" aria-live="polite" hidden></p></div>
+      <div id="legend" class="heat" hidden><span id="legend-of"></span><i aria-hidden="true"></i><div aria-hidden="true"><b>0</b><b>${tr('metade', 'half')}</b><b>${tr('limite', 'limit')}</b></div></div></div>
   </section>
+  <canvas id="flight" class="fill" role="img" title="${tr('Arraste sobre o voo para escolher o instante', 'Drag along the flight to pick the moment')}" aria-label="${tr('Trajetória do projétil no voo', 'Path of the projectile in flight')}"></canvas>
 
   ${sep('sep-d', 'd', tr('Altura do painel de resultados', 'Height of the results panel'))}
   <section id="dock" aria-label="${tr('Resultados do tiro', 'Shot results')}">
+    <div class="dock-bar"><div role="tablist" id="dock-tabs" aria-label="${tr('Resultados do tiro', 'Shot results')}">
+    ${([['results', tr('Resultados', 'Results')], ['charts', tr('Gráficos', 'Charts')], ['energy', tr('Energia', 'Energy')], ['structure', tr('Estrutura', 'Structure')], ['bom', tr('Materiais', 'Materials')]] as const).map(([k, l]) => `<button type="button" role="tab" id="tab-${k}" data-dock="${k}" aria-controls="pane-${k}" aria-selected="false">${l}</button>`).join('')}</div><button type="button" class="ghost icon-btn" id="dock-close" aria-label="${tr('Fechar', 'Close')}">${icon('x')}</button></div>
     <div role="tabpanel" id="pane-results" aria-labelledby="tab-results"><div id="stats"></div></div>
     <div role="tabpanel" id="pane-charts" aria-labelledby="tab-charts" hidden>
       <div class="charts">
         <canvas id="chart-speed" role="img" aria-label="${tr('Gráfico da velocidade do projétil', 'Chart of the projectile speed')}" height="190"></canvas>
         <canvas id="chart-force" role="img" aria-label="${tr('Gráfico das forças de reação', 'Chart of the reaction forces')}" height="190"></canvas>
-        <canvas id="flight" role="img" aria-label="${tr('Trajetória do projétil no voo', 'Path of the projectile in flight')}" height="190"></canvas>
       </div>
       <details id="data-table" hidden><summary>${tr('Ver dados dos gráficos (tabela)', 'See the chart data (table)')}</summary><div class="scroll"></div></details>
     </div>
@@ -119,8 +126,10 @@ const html = () => `
 
   <aside id="right" aria-label="${tr('Propriedades', 'Properties')}">
     <div id="pane-props">
-      <div id="general">
-        <h2>${tr('Geral', 'General')}</h2>
+      <div id="result"><h2>${tr('Resultado', 'Result')}</h2><dl id="nums" class="nums"></dl><div id="warn" role="status"></div><div id="sim-part"></div>${cmd('dock.charts', tr('Gráficos e energia', 'Charts and energy'))}</div>
+      <div id="inspector" hidden></div>
+      <details id="general" open>
+        <summary>${tr('Tiro, ar e quebra', 'Shot, air and breaking')}</summary>
         <p class="muted" id="general-tip">${tr('Clique numa peça, no desenho ou na lista, para mudar medidas e material. No modo Modelar, os círculos laranja se arrastam.', 'Click a part, in the drawing or in the list, to change its dimensions and material. In Model mode, the orange circles can be dragged.')}</p>
         <form id="params" onsubmit="return false"></form>
         <div class="group"><h2>${tr('Ruptura', 'Failure')}</h2>
@@ -133,25 +142,21 @@ const html = () => `
           <label title="${tr('Gira a máquina inteira em torno da vertical (positivo = para a esquerda de quem olha o alvo): é como a equipe corrige o vento. O alcance e o desvio são medidos na linha do alvo.', 'Turns the whole machine about the vertical (positive = to the left when facing the target): it is how a crew corrects for wind. Range and drift are measured along the target line.')}"><span>${tr('Mira (°)', 'Aim (°)')}</span><input type="number" id="aim" value="0" step="0.5" min="-15" max="15"></label>
         </div>
         <div id="free-props"></div>
-      </div>
-      <div id="inspector" hidden></div>
+        ${cmd('about', tr('Como esta máquina funciona', 'How this machine works'), 'ghost', 'style="margin-top:12px"')}
+      </details>
     </div>
     <div id="pane-opt" hidden>${optimizerPane()}</div>
   </aside>
 </main>
 
 <footer class="bar">
-  <button type="button" id="run" data-cmd="run">${tr('Disparar', 'Fire')}</button>
-  <div class="grp">${cmd('step.back', icon('prev'), 'ghost icon-btn')}${cmd('play', icon('play'), 'ghost icon-btn', 'id="play"')}${cmd('step.fwd', icon('next'), 'ghost icon-btn')}</div>
+  ${cmd('play', tr('Disparar', 'Fire'), '', 'id="run"')}
   <div id="timeline"><div id="marks"></div><input type="range" id="time" min="0" max="1" step="0.001" value="0" aria-label="${tr('Instante do tiro', 'Moment of the shot')}"></div>
   <output id="clock" for="time">0 s</output>
-  <select id="speed" aria-label="${tr('Velocidade da animação', 'Animation speed')}"><option value="1">1×</option><option value="0.25" selected>¼×</option><option value="0.1">⅒×</option></select>
-  <div role="tablist" id="dock-tabs" aria-label="${tr('Resultados do tiro', 'Shot results')}">
-    ${([['results', tr('Resultados', 'Results')], ['charts', tr('Gráficos', 'Charts')], ['energy', tr('Energia', 'Energy')], ['structure', tr('Estrutura', 'Structure')], ['bom', tr('Materiais', 'Materials')]] as const).map(([k, l]) => `<button type="button" role="tab" id="tab-${k}" data-dock="${k}" aria-controls="pane-${k}" aria-selected="false">${l}</button>`).join('')}
-  </div>
+  <select id="speed" aria-label="${tr('Velocidade da animação', 'Animation speed')}"><option value="1">${tr('Tempo real', 'Real time')}</option><option value="0.25" selected>${tr('Câmera lenta', 'Slow motion')}</option><option value="0.1">${tr('Bem devagar', 'Very slow')}</option></select>
 </footer>
 <nav id="phone" aria-label="${tr('Painéis', 'Panels')}">
-  ${([['left', tr('Peças', 'Parts')], ['right', tr('Propriedades', 'Properties')], ['dock', tr('Resultados', 'Results')]] as const).map(([k, l]) => `<button type="button" data-phone="${k}">${l}</button>`).join('')}
+  ${([['left', tr('Peças', 'Parts')], ['right', tr('Propriedades', 'Properties')], ['dock', tr('Gráficos', 'Charts')]] as const).map(([k, l]) => `<button type="button" data-phone="${k}">${l}</button>`).join('')}
 </nav>
 
 <dialog id="info-dlg" aria-labelledby="info-title"><form method="dialog"><button class="ghost close icon-btn" aria-label="${tr('Fechar', 'Close')}">${icon('x')}</button><h2 id="info-title"></h2><p id="info"></p></form></dialog>
@@ -173,10 +178,10 @@ const html = () => `
 <p id="tip" role="status" aria-live="polite" hidden></p>`;
 
 // --- frame state: panel sizes and what is folded, kept between visits
-const KEY = 'trebuchet.layout';
+const KEY = 'trebuchet.layout2';
 interface Layout { l: number; r: number; d: number; left: boolean; right: boolean; dock: boolean; tab: DockTab }
 const LIMITS = { l: [150, 420], r: [220, 560], d: [120, 560] } as const;
-const layout: Layout = { l: 190, r: 280, d: 250, left: true, right: true, dock: false, tab: 'results' };
+const layout: Layout = { l: 224, r: 356, d: 300, left: true, right: true, dock: false, tab: 'results' };
 try {
   const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Record<string, unknown>;
   for (const k of ['l', 'r', 'd'] as const) if (typeof raw[k] === 'number' && Number.isFinite(raw[k])) layout[k] = Math.min(LIMITS[k][1], Math.max(LIMITS[k][0], raw[k] as number));
@@ -237,6 +242,7 @@ export function mountShell() {
     if (layout.dock && layout.tab === t) togglePanel('dock', false);
     else openDock(t);
   });
+  $('dock-close').addEventListener('click', () => togglePanel('dock', false));
   $('dock-tabs').addEventListener('keydown', (e) => {
     const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
     if (d) openDock(DOCK_TABS[(DOCK_TABS.indexOf(layout.tab) + d + DOCK_TABS.length) % DOCK_TABS.length]), $(`tab-${layout.tab}`).focus();

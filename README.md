@@ -7,7 +7,7 @@ Trebuchet simulator in the browser (Vite + TypeScript, no server): 14 machine ty
 
 ```bash
 npm install
-npm run dev      # lab at http://localhost:5173 (the `learn.html` page explains the physics)
+npm run dev      # http://localhost:5173: home page; `lab.html` is the simulator, `learn.html` the guide
 npm test         # vitest
 npm run build    # tsc + vite build
 ```
