@@ -168,7 +168,7 @@ main[data-mode=sim]:not([data-no-right]) #block { display: none; } /* the same n
 .opts { width: 100%; border-collapse: collapse; }
 .opts th { padding: 4px 6px; font-weight: 400; color: var(--muted); text-align: right; } .opts th:first-child { text-align: left; }
 .opts td { border-top: 1px solid var(--line); padding: 0; text-align: right; } .opts td + td { padding: 8px 6px; font-weight: 600; white-space: nowrap; }
-.opts label { display: flex; align-items: center; gap: 9px; margin: 0; padding: 8px 6px; min-height: 40px; font-size: 15px; font-weight: 600; cursor: pointer; }
+.opts label { display: flex; align-items: center; gap: 9px; margin: 0; padding: 8px 6px; min-height: 40px; font-size: 15px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .opts label span { flex: none; width: 28px; display: grid; place-items: center; } .opts label i { display: block; background: #d8b27c; border: 1.4px solid var(--ink); }
 .opts tr:has(input:checked) { background: var(--raised); outline: 1.5px solid var(--accent); outline-offset: -1px; }
 .opts tbody tr:hover { background: var(--raised); }
@@ -322,6 +322,7 @@ dialog.wide .scroll, .flights { overflow-x: auto; } .flights svg { min-width: 56
 @media (max-width: 1100px) {
   main #right { width: min(var(--size-r), 300px); }
   main #left { width: min(var(--size-l), 200px); }
+  .opts th { font-size: 13px; padding-inline: 3px; } .opts td + td { padding-inline: 3px; } .opts label { gap: 6px; padding-inline: 3px; } .opts label span { width: 22px; }
 }
 @media (max-width: 800px) {
   /* phones: the drawing stays on top; one panel at a time below it */
