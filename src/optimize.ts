@@ -3,7 +3,8 @@ import type { Mechanism } from './physics/model';
 import { simulate, type Result } from './physics/solver';
 import { apply3d, lift } from './physics3d/lift';
 import { simulate3 } from './physics3d/solver3';
-import { build, type Kind, type Params } from './presets';
+import { type Kind, type Params } from './presets';
+import { allSpecs, machine, type Edits } from './assembly';
 import { barMat, hasSection, section, type PartSpec } from './materials';
 import { assess, type Mode } from './structure';
 
@@ -14,18 +15,18 @@ export const FAST_DT = 2e-3; // ≤0.012% off the 1e-4 reference (release is int
 // 3D conditions of the shot; pinOffset can also be an optimization variable (then it rides in the params)
 export interface Env3 { windZ: number; pinOffset: number; aimDeg: number }
 // target: m to hit (objective 'target'); axleCap / slingCap: N the axle / the sling (= the force on the projectile) may carry at most
-// (the range × axle-load front; a fragile projectile); all ride in the params like pinOffset
-export type OptParams = Params & { pinOffset?: number; aimDeg?: number; target?: number; axleCap?: number; slingCap?: number };
+// (the range × axle-load front; a fragile projectile); all ride in the params like pinOffset, and so do the parts added and removed (edits)
+export type OptParams = Params & { pinOffset?: number; aimDeg?: number; target?: number; axleCap?: number; slingCap?: number; edits?: Edits };
 const RANGES3 = { pinOffset: [-0.5, 0.5], aimDeg: [-15, 15] } as const; // same limits as the 3D fields (±50 cm, ±15°)
 // robust range: release ±2° (the pin's timing scatter) and a ±3 m/s tail/head gust around the nominal shot
 const SCENARIOS = [{ dDeg: 0, windX: 0 }, { dDeg: 2, windX: 0 }, { dDeg: -2, windX: 0 }, { dDeg: 0, windX: 3 }, { dDeg: 0, windX: -3 }];
 
 // The parts may not break: material / section per part id (the part card's), criterion, minimum safety factor.
 export interface Struct { spec: Record<string, PartSpec>; mode: Mode; fsMin: number }
-const MARGIN = 1.01; // the search runs at FAST_DT; the full-accuracy shot's peaks differ by a fraction of that
+export const MARGIN = 1.01; // the search runs at FAST_DT; the full-accuracy shot's peaks differ by a fraction of that
 
 // planar score of a shot; a design whose axle or sling would carry more than its cap is scored down like a broken part
-const planarScore = (r: Result, m: Mechanism, objective: Objective, p: OptParams) => {
+export const planarScore = (r: Result, m: Mechanism, objective: Objective, p: OptParams) => {
   const v = objective === 'range' ? r.range : objective === 'efficiency' ? r.efficiency : 1 / (1 + Math.abs(r.range - (p.target ?? 0)));
   const over = Math.max(p.axleCap ? r.peakForce[m.axle] / p.axleCap : 0, p.slingCap ? r.peakForce[m.sling] / p.slingCap : 0);
   return over > 1 ? v * over ** -8 : v;
@@ -34,7 +35,7 @@ const planarScore = (r: Result, m: Mechanism, objective: Objective, p: OptParams
 // peak reaction at the axle (N) of a quick planar shot; 0 when it doesn't shoot
 export function axlePeak(kind: Kind, p: OptParams): number {
   try {
-    const m = build(kind, p);
+    const m = machine(kind, p, p.edits);
     const r = simulate(m, { afterRelease: 0, frameEvery: 1e9, dt: FAST_DT, tMax: 4 });
     return r.error || !r.release ? 0 : r.peakForce[m.axle];
   } catch {
@@ -54,9 +55,9 @@ export function withSectionMass(p: OptParams, spec: Record<string, PartSpec>): O
 // worst utilization of the design's parts (FS = 1/u), from a quick planar shot; Infinity when it doesn't shoot
 export function structU(kind: Kind, p: OptParams, st: Struct): number {
   try {
-    const m = build(kind, withSectionMass(p, st.spec));
+    const m = machine(kind, withSectionMass(p, st.spec), p.edits);
     const r = simulate(m, { afterRelease: 0, frameEvery: 1e9, dt: FAST_DT, tMax: 4, loadEvery: 1 });
-    return r.error || !r.release ? Infinity : Math.max(0, ...assess(m, r, st.spec, st.mode).checks.map((c) => c.u));
+    return r.error || !r.release ? Infinity : Math.max(0, ...assess(m, r, allSpecs(st.spec, p.edits), st.mode).checks.map((c) => c.u));
   } catch {
     return Infinity;
   }
@@ -72,11 +73,11 @@ export function evaluate(kind: Kind, p: OptParams, objective: Objective, env3?: 
   if (!env3 && (objective === 'range' || objective === 'efficiency' || objective === 'target')) {
     // one planar shot gives both the score and the loads
     try {
-      const m = build(kind, q);
+      const m = machine(kind, q, p.edits);
       const r = simulate(m, { afterRelease: 0, frameEvery: 1e9, dt: FAST_DT, tMax: 4, loadEvery: 1 });
       if (r.error || !r.release) return 0;
       v = planarScore(r, m, objective, p);
-      u = Math.max(0, ...assess(m, r, st.spec, st.mode).checks.map((c) => c.u)) * st.fsMin * MARGIN;
+      u = Math.max(0, ...assess(m, r, allSpecs(st.spec, p.edits), st.mode).checks.map((c) => c.u)) * st.fsMin * MARGIN;
     } catch {
       return 0;
     }
@@ -94,12 +95,12 @@ function score(kind: Kind, p: OptParams, objective: Objective, env3?: Env3): num
     const opts = { afterRelease: 0, frameEvery: 1e9, dt: FAST_DT, tMax: 4 };
     if (!env3) {
       if (objective === 'lateral' || objective === 'robust') return 0;
-      const m = build(kind, p);
+      const m = machine(kind, p, p.edits);
       const r = simulate(m, opts);
       return r.error ? 0 : planarScore(r, m, objective, p);
     }
     const shot = (dDeg = 0, windX = 0) =>
-      simulate3(apply3d(lift(build(kind, { ...p, releaseDeg: p.releaseDeg + dDeg })), { windZ: env3.windZ, windX, pinOffset: p.pinOffset ?? env3.pinOffset, aimDeg: p.aimDeg ?? env3.aimDeg }), opts);
+      simulate3(apply3d(lift(machine(kind, { ...p, releaseDeg: p.releaseDeg + dDeg }, p.edits)), { windZ: env3.windZ, windX, pinOffset: p.pinOffset ?? env3.pinOffset, aimDeg: p.aimDeg ?? env3.aimDeg }), opts);
     if (objective === 'robust') {
       const rs = SCENARIOS.map((sc) => shot(sc.dDeg, sc.windX));
       if (rs.some((r) => r.error)) return 0;

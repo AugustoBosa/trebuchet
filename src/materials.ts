@@ -6,10 +6,12 @@
 //   shear, NBR 7190's f_v0 ≈ 0,12·f_c0 (hardwoods).
 //   Metals: typical yield (failure = permanent bend) and modulus; f_v = f_y/√3.
 
+import { tr } from './i18n';
 export type Shape = 'rect' | 'round' | 'rtube' | 'ctube';
 // bar section b × h (h in the plane of the throw), round Ø d, tubes with wall t; rope / pin diameter d; F: a rope's
 // breaking load from the maker's catalogue (N), overriding the estimate. Lengths in m.
-export type PartSpec = { mat?: string; shape?: Shape; b?: number; h?: number; d?: number; t?: number; F?: number };
+export type PartSpec = { mat?: string; shape?: Shape; b?: number; h?: number; d?: number; t?: number; F?: number;
+  spread?: number; gap?: number; off?: ('tie' | 'brace' | 'base')[] }; // the frame's: see frame.ts
 
 export interface BarMat {
   label: string;
@@ -30,10 +32,10 @@ const metal = (label: string, rho: number, fy: number, E: number, fu: number): B
 
 //                                                   ρ     fM     fc0    fv    E (MPa)
 export const BAR_MATS: Record<string, BarMat> = {
-  'euc-citriodora': wood('Eucalipto citriodora', 1040, 121.4, 62.8, 16.3, 13337),
-  'euc-grandis': wood('Eucalipto grandis', 500, 75.6, 42.1, 5.1, 9689, 'fv est.'),
+  'euc-citriodora': wood(tr('Eucalipto citriodora', 'Eucalyptus citriodora'), 1040, 121.4, 62.8, 16.3, 13337),
+  'euc-grandis': wood(tr('Eucalipto grandis', 'Eucalyptus grandis'), 500, 75.6, 42.1, 5.1, 9689, 'fv est.'),
   'pinus-elliottii': wood('Pinus elliottii', 480, 69.6, 31.5, 5.8, 6463),
-  'pinho-parana': wood('Pinho-do-paraná (araucária)', 550, 85.6, 41.4, 6.7, 10719),
+  'pinho-parana': wood(tr('Pinho-do-paraná (araucária)', 'Paraná pine (araucaria)'), 550, 85.6, 41.4, 6.7, 10719),
   ipe: wood('Ipê', 1040, 166, 95, 11.4, 22760, 'fv est.'),
   cumaru: wood('Cumaru', 1070, 170, 103, 12.4, 26610, 'fv est.'),
   macaranduba: wood('Maçaranduba', 1100, 170, 89, 10.7, 24410, 'fv est.'),
@@ -57,14 +59,37 @@ export const BAR_MATS: Record<string, BarMat> = {
   cedrinho: wood('Cedrinho', 590, 80.2, 42.2, 7.4, 10395),
   cedrorana: wood('Cedrorana', 520, 77.8, 46.6, 7.2, 12847),
   amesclao: wood('Amesclão', 520, 76.3, 44.1, 8.2, 9611),
-  'aco-1020': metal('Aço SAE 1020 (metalon, barra)', 7850, 210, 200000, 380),
-  'aco-a36': metal('Aço ASTM A36 (perfis, chapas)', 7850, 250, 200000, 400),
-  'aco-1045': metal('Aço SAE 1045 (eixos)', 7850, 310, 200000, 565),
-  'inox-304': metal('Inox 304', 7900, 205, 193000, 515),
-  'al-6063': metal('Alumínio 6063-T5 (perfis comuns)', 2700, 145, 69000, 185),
-  'al-6061': metal('Alumínio 6061-T6', 2700, 276, 69000, 310),
+  'aco-1020': metal(tr('Aço SAE 1020 (metalon, barra)', 'SAE 1020 steel (box section, bar)'), 7850, 210, 200000, 380),
+  'aco-a36': metal(tr('Aço ASTM A36 (perfis, chapas)', 'ASTM A36 steel (profiles, plates)'), 7850, 250, 200000, 400),
+  'aco-1045': metal(tr('Aço SAE 1045 (eixos)', 'SAE 1045 steel (shafts)'), 7850, 310, 200000, 565),
+  'inox-304': metal(tr('Inox 304', '304 stainless steel'), 7900, 205, 193000, 515),
+  'al-6063': metal(tr('Alumínio 6063-T5 (perfis comuns)', '6063-T5 aluminum (common profiles)'), 2700, 145, 69000, 185),
+  'al-6061': metal(tr('Alumínio 6061-T6', '6061-T6 aluminum'), 2700, 276, 69000, 310),
 };
-export const METALS = Object.keys(BAR_MATS).filter((k) => BAR_MATS[k].metal);
+export const metals = () => Object.keys(BAR_MATS).filter((k) => BAR_MATS[k].metal);
+
+// --- the user's own materials: they join BAR_MATS under ids u-…, so every list and check sees them ---
+export const isOwnMat = (id: string) => /^u-[a-z0-9]{1,20}$/.test(id);
+export const ownMats = () => Object.fromEntries(Object.entries(BAR_MATS).filter(([k]) => isOwnMat(k)));
+export function sanitizeMat(raw: unknown): BarMat | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const r = raw as Record<string, unknown>, LIMITS = { rho: [50, 25000], fm: [1e5, 5e9], fc0: [1e5, 5e9], fv: [1e4, 5e9], E: [1e7, 1e12] } as const;
+  const v = {} as Record<keyof typeof LIMITS, number>;
+  for (const k of Object.keys(LIMITS) as (keyof typeof LIMITS)[]) {
+    const x = r[k];
+    if (typeof x !== 'number' || !(x >= LIMITS[k][0] && x <= LIMITS[k][1])) return undefined;
+    v[k] = x;
+  }
+  const label = String(r.label ?? '').trim().slice(0, 60);
+  return label ? { label, ...(r.metal === true ? { metal: true as const } : {}), ...v } : undefined;
+}
+// adds the ones this browser doesn't have yet; force: also replaces
+export function addMats(raw: unknown, force = false) {
+  for (const [id, x] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+    const mat = isOwnMat(id) && (force || !BAR_MATS[id]) ? sanitizeMat(x) : undefined;
+    if (mat) BAR_MATS[id] = mat;
+  }
+}
 // materials of designs saved before this table (EN 338 classes, S235/S355): the nearest one here
 export const MAT_ALIAS: Record<string, string> = { c24: 'pinus-elliottii', d30: 'cupiuba', d40: 'euc-citriodora', al: 'al-6061', s235: 'aco-a36', s355: 'aco-1045' };
 export const DEF_BAR = 'euc-citriodora'; // a bar with no material chosen
@@ -73,10 +98,10 @@ export const barMat = (k: string | undefined, fallback = DEF_BAR) => BAR_MATS[MA
 // ropes: breaking load ≈ σᵤ·πd²/4 on the nominal diameter (12 mm: sisal ~9 kN, PP ~19 kN, nylon ~28 kN, steel 6×19 ~85 kN)
 export const ROPE_MATS: Record<string, { label: string; su: number }> = {
   sisal: { label: 'Sisal', su: 80e6 },
-  pp: { label: 'Polipropileno', su: 170e6 },
-  poly: { label: 'Poliéster', su: 220e6 },
-  nylon: { label: 'Nylon (poliamida)', su: 250e6 },
-  steel: { label: 'Cabo de aço 6×19', su: 750e6 },
+  pp: { label: tr('Polipropileno', 'Polypropylene'), su: 170e6 },
+  poly: { label: tr('Poliéster', 'Polyester'), su: 220e6 },
+  nylon: { label: tr('Nylon (poliamida)', 'Nylon (polyamide)'), su: 250e6 },
+  steel: { label: tr('Cabo de aço 6×19', '6×19 steel cable'), su: 750e6 },
   dyneema: { label: 'Dyneema (UHMWPE)', su: 800e6 },
 };
 
@@ -116,28 +141,28 @@ export const hasSection = (s: PartSpec | undefined) => !!s && ((s.shape ?? 'rect
 // commercial sizes (NBR 7203 lumber names; metalon and tubes as sold), b × h with h in the plane of the throw
 const cm = (v: number) => v / 100, mm = (v: number) => v / 1000;
 export const SIZES: { label: string; metal: boolean; spec: PartSpec }[] = [
-  { label: 'Sarrafo 2,5 × 10 cm', metal: false, spec: { shape: 'rect', b: cm(2.5), h: cm(10) } },
-  { label: 'Caibro 5 × 7 cm', metal: false, spec: { shape: 'rect', b: cm(5), h: cm(7) } },
-  { label: 'Pontalete 7 × 7 cm', metal: false, spec: { shape: 'rect', b: cm(7), h: cm(7) } },
-  { label: 'Vigota 6 × 12 cm', metal: false, spec: { shape: 'rect', b: cm(6), h: cm(12) } },
-  { label: 'Viga 6 × 16 cm', metal: false, spec: { shape: 'rect', b: cm(6), h: cm(16) } },
-  { label: 'Pilar 10 × 10 cm', metal: false, spec: { shape: 'rect', b: cm(10), h: cm(10) } },
-  { label: 'Pilar 15 × 15 cm', metal: false, spec: { shape: 'rect', b: cm(15), h: cm(15) } },
-  { label: 'Roliço Ø 10 cm', metal: false, spec: { shape: 'round', d: cm(10) } },
-  { label: 'Roliço Ø 15 cm', metal: false, spec: { shape: 'round', d: cm(15) } },
-  { label: 'Roliço Ø 20 cm', metal: false, spec: { shape: 'round', d: cm(20) } },
-  { label: 'Metalon 20 × 20 × 1,2 mm', metal: true, spec: { shape: 'rtube', b: mm(20), h: mm(20), t: mm(1.2) } },
-  { label: 'Metalon 30 × 30 × 1,5 mm', metal: true, spec: { shape: 'rtube', b: mm(30), h: mm(30), t: mm(1.5) } },
-  { label: 'Metalon 40 × 40 × 1,5 mm', metal: true, spec: { shape: 'rtube', b: mm(40), h: mm(40), t: mm(1.5) } },
-  { label: 'Metalon 30 × 50 × 1,5 mm', metal: true, spec: { shape: 'rtube', b: mm(30), h: mm(50), t: mm(1.5) } },
-  { label: 'Metalon 50 × 50 × 2 mm', metal: true, spec: { shape: 'rtube', b: mm(50), h: mm(50), t: mm(2) } },
-  { label: 'Metalon 40 × 80 × 2 mm', metal: true, spec: { shape: 'rtube', b: mm(40), h: mm(80), t: mm(2) } },
-  { label: 'Metalon 50 × 100 × 2 mm', metal: true, spec: { shape: 'rtube', b: mm(50), h: mm(100), t: mm(2) } },
-  { label: 'Metalon 100 × 100 × 3 mm', metal: true, spec: { shape: 'rtube', b: mm(100), h: mm(100), t: mm(3) } },
-  { label: 'Tubo 1" (33,4 × 2,65 mm)', metal: true, spec: { shape: 'ctube', d: mm(33.4), t: mm(2.65) } },
-  { label: 'Tubo 1 1/2" (48,3 × 3 mm)', metal: true, spec: { shape: 'ctube', d: mm(48.3), t: mm(3) } },
-  { label: 'Tubo 2" (60,3 × 3 mm)', metal: true, spec: { shape: 'ctube', d: mm(60.3), t: mm(3) } },
-  { label: 'Tubo 3" (88,9 × 3,2 mm)', metal: true, spec: { shape: 'ctube', d: mm(88.9), t: mm(3.2) } },
-  { label: 'Barra redonda Ø 1"', metal: true, spec: { shape: 'round', d: mm(25.4) } },
+  { label: tr('Sarrafo 2,5 × 10 cm', 'Batten 2.5 × 10 cm'), metal: false, spec: { shape: 'rect', b: cm(2.5), h: cm(10) } },
+  { label: tr('Caibro 5 × 7 cm', 'Rafter 5 × 7 cm'), metal: false, spec: { shape: 'rect', b: cm(5), h: cm(7) } },
+  { label: tr('Pontalete 7 × 7 cm', 'Prop 7 × 7 cm'), metal: false, spec: { shape: 'rect', b: cm(7), h: cm(7) } },
+  { label: tr('Vigota 6 × 12 cm', 'Joist 6 × 12 cm'), metal: false, spec: { shape: 'rect', b: cm(6), h: cm(12) } },
+  { label: tr('Viga 6 × 16 cm', 'Beam 6 × 16 cm'), metal: false, spec: { shape: 'rect', b: cm(6), h: cm(16) } },
+  { label: tr('Pilar 10 × 10 cm', 'Post 10 × 10 cm'), metal: false, spec: { shape: 'rect', b: cm(10), h: cm(10) } },
+  { label: tr('Pilar 15 × 15 cm', 'Post 15 × 15 cm'), metal: false, spec: { shape: 'rect', b: cm(15), h: cm(15) } },
+  { label: tr('Roliço Ø 10 cm', 'Log Ø 10 cm'), metal: false, spec: { shape: 'round', d: cm(10) } },
+  { label: tr('Roliço Ø 15 cm', 'Log Ø 15 cm'), metal: false, spec: { shape: 'round', d: cm(15) } },
+  { label: tr('Roliço Ø 20 cm', 'Log Ø 20 cm'), metal: false, spec: { shape: 'round', d: cm(20) } },
+  { label: tr('Metalon 20 × 20 × 1,2 mm', 'Box section 20 × 20 × 1.2 mm'), metal: true, spec: { shape: 'rtube', b: mm(20), h: mm(20), t: mm(1.2) } },
+  { label: tr('Metalon 30 × 30 × 1,5 mm', 'Box section 30 × 30 × 1.5 mm'), metal: true, spec: { shape: 'rtube', b: mm(30), h: mm(30), t: mm(1.5) } },
+  { label: tr('Metalon 40 × 40 × 1,5 mm', 'Box section 40 × 40 × 1.5 mm'), metal: true, spec: { shape: 'rtube', b: mm(40), h: mm(40), t: mm(1.5) } },
+  { label: tr('Metalon 30 × 50 × 1,5 mm', 'Box section 30 × 50 × 1.5 mm'), metal: true, spec: { shape: 'rtube', b: mm(30), h: mm(50), t: mm(1.5) } },
+  { label: tr('Metalon 50 × 50 × 2 mm', 'Box section 50 × 50 × 2 mm'), metal: true, spec: { shape: 'rtube', b: mm(50), h: mm(50), t: mm(2) } },
+  { label: tr('Metalon 40 × 80 × 2 mm', 'Box section 40 × 80 × 2 mm'), metal: true, spec: { shape: 'rtube', b: mm(40), h: mm(80), t: mm(2) } },
+  { label: tr('Metalon 50 × 100 × 2 mm', 'Box section 50 × 100 × 2 mm'), metal: true, spec: { shape: 'rtube', b: mm(50), h: mm(100), t: mm(2) } },
+  { label: tr('Metalon 100 × 100 × 3 mm', 'Box section 100 × 100 × 3 mm'), metal: true, spec: { shape: 'rtube', b: mm(100), h: mm(100), t: mm(3) } },
+  { label: tr('Tubo 1" (33,4 × 2,65 mm)', 'Pipe 1" (33.4 × 2.65 mm)'), metal: true, spec: { shape: 'ctube', d: mm(33.4), t: mm(2.65) } },
+  { label: tr('Tubo 1 1/2" (48,3 × 3 mm)', 'Pipe 1 1/2" (48.3 × 3 mm)'), metal: true, spec: { shape: 'ctube', d: mm(48.3), t: mm(3) } },
+  { label: tr('Tubo 2" (60,3 × 3 mm)', 'Pipe 2" (60.3 × 3 mm)'), metal: true, spec: { shape: 'ctube', d: mm(60.3), t: mm(3) } },
+  { label: tr('Tubo 3" (88,9 × 3,2 mm)', 'Pipe 3" (88.9 × 3.2 mm)'), metal: true, spec: { shape: 'ctube', d: mm(88.9), t: mm(3.2) } },
+  { label: tr('Barra redonda Ø 1"', 'Round bar Ø 1"'), metal: true, spec: { shape: 'round', d: mm(25.4) } },
 ];
 export const sizesFor = (matKey: string | undefined) => SIZES.filter((s) => s.metal === !!barMat(matKey).metal);

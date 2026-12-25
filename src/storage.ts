@@ -1,20 +1,28 @@
+import { tr } from './i18n';
 import { RANGES } from './labels';
 import { defaults, KINDS, type Kind, type Params } from './presets';
 import { sanitizeSketch, type Sketch } from './sketch';
 import { sanitizeSpec, type Spec } from './parts';
+import { sanitizeEdits, type Edits } from './assembly';
+import { addMats, ownMats, type BarMat } from './materials';
+import { sanitizePrices, type Prices } from './bom';
 
 export interface Design {
-  version: 1;
+  version: 2; // 1 (before edits, own materials and prices) reads the same: they are just absent
   name: string;
   kind: Kind | 'free';
   params: Params;
   sketch?: Sketch; // only for kind 'free'
   spec?: Spec; // presets: material / section of each part (part card), by part id
-  breakMode?: 'rupture' | 'design'; // presets: parts break past this criterion (absent: they never break)
+  edits?: Edits; // presets: parts added and removed
+  mats?: Record<string, BarMat>; // the user's own materials it uses, so a link or file is complete
+  prices?: Prices; // of the parts list
+  breakMode?: 'rupture' | 'design'; // parts break past this criterion (absent: they never break)
 }
 
 const KEY = 'trebuchet.designs';
 const CURRENT = 'trebuchet.current';
+const MATS = 'trebuchet.mats';
 
 // localStorage can throw (private mode, blocked) — treat as empty
 function read<T>(key: string, fallback: T): T {
@@ -32,24 +40,38 @@ function write(key: string, v: unknown) {
   }
 }
 
+addMats(read<unknown>(MATS, {})); // the user's own materials, before any design that uses them
+export const saveMats = () => write(MATS, ownMats());
+
 // Anything coming from a file or storage is untrusted: keep only known kind + numeric params.
+// Its own materials join the table (the ones already here win).
 export function sanitize(raw: unknown): Design {
   const d = raw as Partial<Design>;
-  if (!d || typeof d !== 'object' || !d.kind || (d.kind !== 'free' && !Object.hasOwn(KINDS, d.kind))) throw new Error('Arquivo não é um design de trebuchet válido');
+  if (!d || typeof d !== 'object' || !d.kind || (d.kind !== 'free' && !Object.hasOwn(KINDS, d.kind))) throw new Error(tr('Arquivo não é um design de trebuchet válido', 'This file is not a valid trebuchet design'));
   const params = { ...defaults };
   for (const k of Object.keys(defaults) as (keyof Params)[]) {
     const v = (d.params as Record<string, unknown> | undefined)?.[k];
     if (typeof v === 'number' && Number.isFinite(v)) params[k] = Math.min(RANGES[k][1], Math.max(RANGES[k][0], v)); // e.g. density 0 → infinite CW
   }
-  const name = String(d.name ?? 'Sem nome').slice(0, 80);
-  if (d.kind === 'free') return { version: 1, name, kind: 'free', params, sketch: sanitizeSketch(d.sketch) };
+  addMats(d.mats);
+  const prices = sanitizePrices(d.prices);
+  const extra = Object.keys(prices).length ? { prices } : {};
+  const name = String(d.name ?? tr('Sem nome', 'Untitled')).slice(0, 80);
+  const breakMode = d.breakMode === 'rupture' || d.breakMode === 'design' ? d.breakMode : undefined;
+  if (d.kind === 'free') return { version: 2, name, kind: 'free', params, sketch: sanitizeSketch(d.sketch), ...extra, ...usedMats([d.sketch]), ...(breakMode ? { breakMode } : {}) };
   const spec: Spec = {};
   for (const [id, v] of Object.entries(d.spec && typeof d.spec === 'object' ? d.spec : {})) {
     const s = sanitizeSpec(v);
-    if (s && /^[a-z]{2,8}$/.test(id)) spec[id] = s;
+    if (s && /^([a-z]{2,8}|b:\d{1,3})$/.test(id)) spec[id] = s;
   }
-  const breakMode = d.breakMode === 'rupture' || d.breakMode === 'design' ? d.breakMode : undefined;
-  return { version: 1, name, kind: d.kind, params, ...(Object.keys(spec).length ? { spec } : {}), ...(breakMode ? { breakMode } : {}) };
+  const edits = sanitizeEdits(d.edits);
+  return { version: 2, name, kind: d.kind, params, ...(edits.added.length || edits.removed.length ? { edits } : {}), ...extra, ...usedMats([spec, edits]), ...(Object.keys(spec).length ? { spec } : {}), ...(breakMode ? { breakMode } : {}) };
+}
+
+// the user's own materials named anywhere in these pieces of a design
+export function usedMats(o: unknown[]): { mats?: Record<string, BarMat> } {
+  const text = JSON.stringify(o), mats = Object.fromEntries(Object.entries(ownMats()).filter(([id]) => text.includes(`"${id}"`)));
+  return Object.keys(mats).length ? { mats } : {};
 }
 
 export const listDesigns = (): Design[] => read<unknown[]>(KEY, []).flatMap((d) => {

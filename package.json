@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "test": "vitest run"
+    "test": "vitest run",
+    "i18n:faltando": "node scripts/i18n-chaves.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.186.0",

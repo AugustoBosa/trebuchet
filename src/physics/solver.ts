@@ -1,3 +1,5 @@
+import { maiuscula, tr } from '../i18n';
+import { bodyName } from '../labels';
 import { jointRows, point, type Row, type State } from './constraints';
 import { fly } from './ballistics';
 import { anchor, bendingPeak, rodLoads } from './bending';
@@ -154,6 +156,12 @@ export function accelerations(m: Mechanism, s: State, active: boolean[], prev: n
     F[3 * sp.body + 1] += fy;
     F[3 * sp.body + 2] += P.r[0] * fy - P.r[1] * fx;
   }
+  for (const l of m.loads ?? []) {
+    const P = point(s, l.body, l.local);
+    F[3 * l.body] += l.F[0];
+    F[3 * l.body + 1] += l.F[1];
+    F[3 * l.body + 2] += P.r[0] * l.F[1] - P.r[1] * l.F[0];
+  }
   for (const fl of m.flex ?? []) {
     const t = fl.k * (s.q[3 * fl.a + 2] - s.q[3 * fl.b + 2] - fl.angle);
     F[3 * fl.a + 2] -= t;
@@ -230,7 +238,7 @@ const contactSign = (j: Mechanism['joints'][number]) => (j.kind === 'floor' || j
 // Joints in force at the start: contacts that start open (a stone hanging above its trough, wheels above their
 // track) and spikes still in the air don't hold anything yet.
 export const startsActive = (m: Mechanism, s: State) =>
-  m.joints.map((j) => j.kind !== 'spike' && !(contactSign(j) * jointRows(s, j, m.bodies.length)[normalRow(j)].C > 1e-6));
+  m.joints.map((j) => !j.gone && j.kind !== 'spike' && !(contactSign(j) * jointRows(s, j, m.bodies.length)[normalRow(j)].C > 1e-6));
 // which row carries the normal force (a foot's first row is the no-slip grip)
 const normalRow = (j: Mechanism['joints'][number]) => (j.kind === 'foot' ? 1 : 0);
 
@@ -329,9 +337,12 @@ const springPE = (m: Mechanism, s: State) =>
     const P = point(s, sp.body, sp.local).p;
     const ext = Math.max(0, Math.hypot(sp.anchor[0] - P[0], sp.anchor[1] - P[1]) - sp.rest);
     return e + 0.5 * sp.k * ext * ext;
-  }, 0) + (m.flex ?? []).reduce((e, fl) => e + 0.5 * fl.k * (s.q[3 * fl.a + 2] - s.q[3 * fl.b + 2] - fl.angle) ** 2, 0);
+  }, 0) + (m.flex ?? []).reduce((e, fl) => e + 0.5 * fl.k * (s.q[3 * fl.a + 2] - s.q[3 * fl.b + 2] - fl.angle) ** 2, 0) - (m.loads ?? []).reduce((e, l) => {
+    const P = point(s, l.body, l.local).p; // a constant force has a potential too
+    return e + l.F[0] * P[0] + l.F[1] * P[1];
+  }, 0);
 
-// pe = gravity + elastic (springs)
+// pe = gravity + elastic (springs) + applied loads
 export function energy(m: Mechanism, s: State) {
   let pe = springPE(m, s);
   const kes = m.bodies.map((b, i) => {
@@ -372,11 +383,14 @@ export interface LoadSample {
   q: Float64Array;
   F: Vec[];
   rods: (ReturnType<typeof rodLoads> | undefined)[];
+  v?: Float64Array; // the rest of the state, to go on from here when something breaks (fracture.ts)
+  active?: boolean[];
+  joints?: Mechanism['joints']; // when spikes or feet have changed since the start
 }
 
 export function simulate(
   m: Mechanism,
-  opts: { dt?: number; tMax?: number; frameEvery?: number; afterRelease?: number; v0?: Float64Array; loadEvery?: number } = {}, // v0: initial velocities, for tests
+  opts: { dt?: number; tMax?: number; frameEvery?: number; afterRelease?: number; v0?: Float64Array; loadEvery?: number; active0?: boolean[]; base?: Mechanism; stopAt?: (S: LoadSample) => boolean } = {}, // v0: initial velocities. A shot going on after a break: active0, the joints in force, and base, the whole machine (energy is counted from its start). stopAt: ends the shot at the first load sample it accepts
 ): Result {
   // dt 0.5 ms: ≤0.001% range error vs 0.1 ms now that release is interpolated; frames stay 1 ms apart
   const { dt = 5e-4, tMax = 8, frameEvery = 2, afterRelease = 1 } = opts;
@@ -385,18 +399,25 @@ export function simulate(
   const P = 3 * m.projectile;
   let prevAngle = -Infinity; // velocity direction at the previous step, only while moving forward
   let s = initialState(m);
+  const broken = !!opts.base, m0 = opts.base ?? m, s0 = initialState(m0);
   if (opts.v0) s.v.set(opts.v0);
+  if (opts.v0 && !broken) s0.v.set(opts.v0);
+  if (broken && s.v[P] > 0) prevAngle = Math.atan2(s.v[P + 1], s.v[P]);
   // spikes become feet where they land: work on a copy of the joint list so the caller's mechanism stays reusable
   if (m.joints.some((j) => j.kind === 'spike' || j.kind === 'foot')) m = { ...m, joints: [...m.joints] };
-  const active = startsActive(m, s);
+  const swaps = m.joints.some((j) => j.kind === 'spike' || j.kind === 'foot');
+  const active = startsActive(m, s).map((on, i) => (m.joints[i].gone ? false : opts.active0?.[i] ?? on));
   let prev: number[][] = []; // last step's multipliers: friction directions (journals) and track sides
-  const e0 = energy(m, s);
-  const y0p = s.q[P + 1];
+  const e0 = energy(m0, s0);
+  const y0p = s0.q[P + 1];
   const cw = m.counterweight;
-  const y0cw = cw === undefined ? 0 : s.q[3 * cw + 1];
-  const y0pulls = (m.pulls ?? []).map((pl) => point(s, pl.body, pl.local).p[1]);
+  const y0cw = cw === undefined ? 0 : s0.q[3 * cw + 1];
+  const y0w = (m.weights ?? []).map((i) => s0.q[3 * i + 1]);
+  const y0pulls = (m0.pulls ?? []).map((pl) => point(s0, pl.body, pl.local).p[1]);
   const res: Result = { frames, flight: [], range: 0, efficiency: 0, inputEnergy: 0, peakForce, dissipated: 0 };
   const arm = (m.joints[m.axle] as { a?: number } | undefined)?.a; // the axle's body is the throwing arm
+
+  if (m.joints[m.sling].gone) launch(s, 0); // nothing holds the stone any more
 
   for (let step = 0, t = 0; t < tMax; step++, t = step * dt) {
     if (res.release && t > res.release.t + afterRelease) break;
@@ -432,7 +453,8 @@ export function simulate(
         if (active[ji]) jointRows(s, j, m.bodies.length).forEach((r, k) => ((f[0] += r.J[3 * j.a] * (lamNow[ji][k] ?? 0)), (f[1] += r.J[3 * j.a + 1] * (lamNow[ji][k] ?? 0))));
         return f;
       });
-      (res.loads ??= []).push({ t, q: s.q.slice(), F, rods: m.bodies.map((_, b) => rodLoads(m, s, active, a1, lamNow, b)) });
+      (res.loads ??= []).push({ t, q: s.q.slice(), F, rods: m.bodies.map((_, b) => rodLoads(m, s, active, a1, lamNow, b)), v: s.v.slice(), active: active.slice(), ...(swaps ? { joints: [...m.joints] } : {}) });
+      if (opts.stopAt?.(res.loads!.at(-1)!)) return res;
     }
     const before = s;
     s = rk4(m, s, active, prev, dt, a1);
@@ -441,13 +463,14 @@ export function simulate(
     // a spiked foot that let go (lifted, or dropped by an impact) stays a plain ground contact: the part may land on
     // the floor again but never sinks through it (no re-plant: the spikes' no-slip grip is gone)
     m.joints.forEach((j, ji) => {
-      if (j.kind === 'foot' && !active[ji]) m.joints[ji] = { kind: 'floor', a: j.a, pa: j.pa, y: 0 };
+      if (j.kind === 'foot' && !active[ji] && !j.gone) m.joints[ji] = { kind: 'floor', a: j.a, pa: j.pa, y: 0 };
     });
     let hit = false;
     let uHit = 1; // where inside the step the first new contact closed (0 = start, 1 = end)
     const bounce = new Set<number>(); // contacts closing now that may rebound (restitution)
     const wasActive = active.slice();
     m.joints.forEach((j, ji) => {
+      if (j.gone) return;
       if (j.kind === 'spike') {
         const P = point(s, j.a, j.pa);
         if (P.p[1] < 0 && P.vel[1] < 0) {
@@ -478,25 +501,25 @@ export function simulate(
       s = impulse(m, impulse(m, s, active, 'positions'), active, 'velocities');
       if (partial) s = rk4(m, s, active, prev, (1 - uHit) * dt);
     }
-    if (!s.q.every(Number.isFinite)) return { ...res, error: 'Simulação divergiu (geometria impossível?)' };
+    if (!s.q.every(Number.isFinite)) return { ...res, error: tr('Simulação divergiu (geometria impossível?)', 'The simulation diverged (impossible geometry?)') };
 
     const vx = s.v[P];
     const vy = s.v[P + 1];
     // Machine parts can't pass through the ground (e.g. a long hanger swinging the counterweight into it).
     // ponytail: checked as failure, not as contact — dig-a-pit designs would need a ground profile
-    if (!res.release) {
+    if (!res.release && !broken) {
       const hit = m.bodies.findIndex((b, i) => {
         if (i === m.projectile) return false;
         if (b.shape.kind === 'disk') return s.q[3 * i + 1] - b.shape.radius < -GROUND_TOL;
         const L = b.shape.length / 2;
         return Math.min(point(s, i, [-L, 0]).p[1], point(s, i, [L, 0]).p[1]) < -GROUND_TOL;
       });
-      if (hit >= 0) return { ...res, error: `${m.bodies[hit].name[0].toUpperCase()}${m.bodies[hit].name.slice(1)} bate no chão antes da liberação: reduza a haste/braço ou suba o eixo` };
+      if (hit >= 0) return { ...res, error: tr('{peca} bate no chão antes da liberação: reduza a haste/braço ou suba o eixo', '{peca} hits the ground before release: shorten the hanger/arm or raise the axle', { peca: maiuscula(bodyName(m.bodies[hit].name)) }) };
     }
     // ponytail: no ground contact after lift-off — a stone falling back to the ground before release is a failed shot, not a bounce
     const pShape = m.bodies[m.projectile].shape;
-    if (!res.release && s.q[P + 1] < 0.5 * (pShape.kind === 'disk' ? pShape.radius : 0))
-      return { ...res, error: 'O projétil bateu no chão antes de ser liberado (funda longa demais ou ângulo inalcançável)' };
+    if (!res.release && !broken && s.q[P + 1] < 0.5 * (pShape.kind === 'disk' ? pShape.radius : 0))
+      return { ...res, error: tr('O projétil bateu no chão antes de ser liberado (funda longa demais ou ângulo inalcançável)', 'The projectile hit the ground before release (sling too long or unreachable angle)') };
     // Release = the forward velocity direction sweeping DOWN through the release angle between two steps,
     // as when the ring slips off the pin while the sling passes over the arm. A continuous crossing excludes
     // a stone dragged forward along the ground (stays at 0°) and one falling back (atan2 jumps across ±90°).
@@ -511,23 +534,64 @@ export function simulate(
       const u = (angleBefore - m.releaseAngle) / (angleBefore - angle);
       const lerp = (a: Float64Array, b: Float64Array) => a.map((x, i) => x + u * (b[i] - x));
       const sr: State = { q: lerp(before.q, s.q), v: lerp(before.v, s.v) };
-      const p: Vec = [sr.q[P], sr.q[P + 1]];
-      const v: Vec = [sr.v[P], sr.v[P + 1]];
-      const speed = Math.hypot(v[0], v[1]);
-      res.release = { t: t + u * dt, p, v, speed, angle: Math.atan2(v[1], v[0]) };
-      const mp = m.bodies[m.projectile].mass - (m.pouch ?? 0); // the stone; the pouch's energy stays in the sling
-      const eProj = 0.5 * mp * speed * speed + mp * G * (p[1] - y0p);
-      const work = (m.pulls ?? []).reduce((w, pl, k) => w + pl.force * (y0pulls[k] - Math.max(pl.untilY, point(sr, pl.body, pl.local).p[1])), 0);
-      res.inputEnergy = work + (cw === undefined ? 0 : m.bodies[cw].mass * G * (y0cw - sr.q[3 * cw + 1])) + springPE(m, initialState(m)) - springPE(m, sr);
-      res.efficiency = eProj / res.inputEnergy;
-      const e = energy(m, sr);
-      res.dissipated = e0.ke + e0.pe + work - e.ke - e.pe;
-      const f = fly(p, v, dragK(m));
-      res.flight = f.path;
-      res.range = f.range;
+      launch(sr, t + u * dt);
       if (afterRelease <= 0) break;
     }
   }
-  if (!res.release) res.error = 'Projétil não foi liberado — ajuste o ângulo de liberação ou a geometria';
+  if (!res.release && broken) res.range = s.q[P]; // as far as the stone got
+  else if (!res.release) res.error = tr('Projétil não foi liberado — ajuste o ângulo de liberação ou a geometria', 'The projectile was not released: adjust the release angle or the geometry');
   return res;
+
+  function launch(sr: State, t: number) {
+    const p: Vec = [sr.q[P], sr.q[P + 1]];
+    const v: Vec = [sr.v[P], sr.v[P + 1]];
+    const speed = Math.hypot(v[0], v[1]);
+    res.release = { t, p, v, speed, angle: Math.atan2(v[1], v[0]) };
+    const mp = m.bodies[m.projectile].mass - (m.pouch ?? 0); // the stone; the pouch's energy stays in the sling
+    const eProj = 0.5 * mp * speed * speed + mp * G * (p[1] - y0p);
+    const work = (m.pulls ?? []).reduce((w, pl, k) => w + pl.force * (y0pulls[k] - Math.max(pl.untilY, point(sr, pl.body, pl.local).p[1])), 0);
+    res.inputEnergy = work + (cw === undefined ? 0 : m.bodies[cw].mass * G * (y0cw - sr.q[3 * cw + 1])) + (m.weights ?? []).reduce((w, i, k) => w + m.bodies[i].mass * G * Math.max(0, y0w[k] - sr.q[3 * i + 1]), 0) + springPE(m0, s0) - springPE(m, sr);
+    res.efficiency = eProj / res.inputEnergy;
+    const e = energy(m, sr);
+    res.dissipated = e0.ke + e0.pe + work - e.ke - e.pe;
+    const f = fly(p, v, dragK(m));
+    res.flight = f.path;
+    res.range = f.range;
+  }
+}
+
+// The machine cocked and still, a trigger holding the long arm's tip: what every part carries before the shot. The
+// trigger is the least that keeps it still: a rope straight down, else a pin, else a clamp, else a prop under the
+// counterweight (the Fiffer's linkage starts at a dead point: holding its arm does not hold the ramp). The crew is not pulling yet.
+export function cocked(m: Mechanism): { S: LoadSample; trigger: number } | undefined {
+  const ax = m.joints[m.axle] as { a: number; pa?: Vec }, sl = m.joints[m.sling] as { a: number; pa?: Vec; b?: number | 'ground'; pb?: Vec }, rod = m.bodies[ax.a].shape;
+  const L = rod.kind === 'rod' ? rod.length : 0, x = (sl.b === ax.a ? sl.pb : sl.a === ax.a ? sl.pa : undefined)?.[0] ?? L / 2;
+  const s = initialState(m), pa: Vec = [x, 0], p = point(s, ax.a, pa).p, still: Mechanism = { ...m, pulls: undefined, flex: undefined };
+  // a flexible beam at rest carries its bending as a stiff one would: its hinges are clamped
+  still.joints = m.joints.map((j) => (j.kind === 'pin' && typeof j.b === 'number' && m.flex?.some((f) => (f.a === j.a && f.b === j.b) || (f.a === j.b && f.b === j.a))
+    ? { kind: 'weld', a: j.a, pa: j.pa, b: j.b, pb: j.pb, angle: s.q[3 * j.a + 2] - s.q[3 * j.b + 2] } : j));
+  const holds: Mechanism['joints'] = [
+    { kind: 'slider', a: ax.a, pa, origin: p, dir: [1, 0] }, { kind: 'pin', a: ax.a, pa, b: 'ground', pb: p }, { kind: 'weld', a: ax.a, pa, b: 'ground', pb: p, angle: s.q[3 * ax.a + 2] },
+    ...(m.counterweight === undefined ? [] : [{ kind: 'slider' as const, a: m.counterweight, pa: [0, 0] as Vec, origin: point(s, m.counterweight, [0, 0]).p, dir: [1, 0] as Vec }]),
+  ];
+  for (const hold of holds) {
+    const h: Mechanism = { ...still, joints: [...still.joints, hold] }, active = startsActive(h, s);
+    let sol = accelerations(h, s, active);
+    for (;;) { // contacts that would have to pull, ropes that would have to push: the worst one lets go
+      let worst = -1, val = -1e-6;
+      h.joints.forEach((j, i) => { const v = active[i] ? contactSign(j) * (sol.lambda[i][normalRow(j)] ?? 0) : 0; if (v < val) (val = v), (worst = i); });
+      if (worst < 0) break;
+      active[worst] = false;
+      sol = accelerations(h, s, active);
+    }
+    const moves = Math.max(...m.bodies.map((b, i) => Math.hypot(sol.a[3 * i], sol.a[3 * i + 1]) + Math.abs(sol.a[3 * i + 2]) * (b.shape.kind === 'rod' ? b.shape.length / 2 : 0)));
+    if (moves > 0.1 * G) continue; // (a hinged weight drawn a hair off the vertical still counts as still)
+    const F = h.joints.map((j, i): Vec => {
+      const f: Vec = [0, 0];
+      if (active[i]) jointRows(s, j, m.bodies.length).forEach((r, k) => ((f[0] += r.J[3 * j.a] * sol.lambda[i][k]), (f[1] += r.J[3 * j.a + 1] * sol.lambda[i][k])));
+      return f;
+    });
+    return { trigger: Math.hypot(...F[m.joints.length]), S: { t: 0, q: s.q, F, rods: m.bodies.map((_, b) => rodLoads(h, s, active, sol.a, sol.lambda, b)) } };
+  }
+  return undefined;
 }

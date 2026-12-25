@@ -67,6 +67,14 @@ export function rodLoads(m: Mechanism, s: State, active: boolean[], a: Float64Ar
       add(sp.local, F, P.r[0] * F[1] - P.r[1] * F[0]);
     }
   }
+  for (const l of m.loads ?? []) if (l.body === b) add(l.local, l.F, point(s, b, l.local).r[0] * l.F[1] - point(s, b, l.local).r[1] * l.F[0]);
+  // torsion springs act at the hinge between the two pieces of the beam
+  for (const f of m.flex ?? []) {
+    if (f.a !== b && f.b !== b) continue;
+    const t = f.k * (s.q[3 * f.a + 2] - s.q[3 * f.b + 2] - f.angle), h = m.joints.find((j) => 'b' in j && ((j.a === f.a && j.b === f.b) || (j.a === f.b && j.b === f.a)));
+    const loc = h && anchor(m, s, h, b);
+    if (loc) add(loc, [0, 0], f.a === b ? -t : t);
+  }
   const ga: Vec = [-a[i], -G - a[i + 1]]; // g − a_c
   const Ge = ga[0] * e[0] + ga[1] * e[1], Gz = ga[0] * n[0] + ga[1] * n[1]; // Gz = (e×(g − a_c))_z
   const alpha = a[i + 2], w2 = s.v[i + 2] ** 2, h = L / 2;

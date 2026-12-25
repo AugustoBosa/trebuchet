@@ -128,7 +128,7 @@ describe('clique no desenho 2D (partAt)', () => {
       expect(partAt(m, q, mid, tol, b)).toBe(`j:${m.sling}`);
     }
     const ax = m.joints[m.axle];
-    if (ax.kind === 'pin' && ax.b === 'ground') expect(partAt(m, q, [ax.pb[0] - 0.25 * ax.pb[1], 0.5 * ax.pb[1]], tol, b)).toBe(`j:${m.axle}`);
+    if (ax.kind === 'pin' && ax.b === 'ground') expect(partAt(m, q, [ax.pb[0] - 0.25 * ax.pb[1], 0.5 * ax.pb[1]], tol, b)).toBe(`f:${m.axle}`);
     expect(partAt(m, q, [50, 50], tol, b)).toBeUndefined();
   });
 });
@@ -139,9 +139,9 @@ describe('ficha: efeitos colaterais e limites', () => {
     const spec: Spec = {};
     presetParts({ kind: 'hinged', p, spec, m, r });
     expect(spec).toEqual({});
-    const sk = toSketch(m, { troughMu: 0.3 });
+    const sk = toSketch(m, { troughMu: 0.3 }), was = structuredClone(sk);
     sketchParts({ sk, m: compile(sk), r });
-    expect(sk.bodies.some((b) => b.spec) || sk.joints.some((j) => j.spec)).toBe(false);
+    expect(sk).toEqual(was);
   });
 
   it('funda: FS 3 é "atenção" (corda pede 5 por causa dos nós), não "ok"', () => {
@@ -161,7 +161,7 @@ describe('ficha com a verificação estrutural', () => {
     const r = simulate(m, { loadEvery: 2 });
     const spec: Spec = { frame: { mat: 'euc-citriodora', shape: 'rect', b: 0.1, h: 0.1 }, hanger: { mat: 'aco-1020', shape: 'round', d: 0.03 } };
     const parts = presetParts({ kind: 'hinged', p, spec, m, r });
-    for (const [id, label] of [['arm', 'Braço: flexão + normal'], ['axle', 'Pórtico: flambagem (perna de trás)'], ['hanger', 'Haste: tração'], ['sling', 'Funda: tração']]) {
+    for (const [id, label] of [['arm', 'Braço: flexão + normal'], ['frame', 'Pórtico: flambagem (pernas)'], ['hanger', 'Haste: tração'], ['sling', 'Funda: tração']]) {
       const row = parts.find((pt) => pt.id === id)!.rows.find((x) => x.label === label);
       expect(row?.value, `${id} ${label}`).toMatch(/^FS .* ruptura · .* projeto$/);
     }

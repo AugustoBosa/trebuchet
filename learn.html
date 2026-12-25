@@ -7,10 +7,20 @@
   <meta name="theme-color" content="#f6f5f1" media="(prefers-color-scheme: light)" />
   <title>A Física do Trebuchet</title>
   <meta name="description" content="Como funciona um trebuchet: do contrapeso à funda, as equações de Lagrange, o voo com ar, a otimização e o tiro em 3D, com gráficos calculados pelo mesmo simulador do laboratório." />
+  <script>
+    // another language: hide the Portuguese text until learn.ts swaps it (or gives up)
+    try {
+      if (!/^pt/.test(localStorage.getItem('trebuchet.idioma') || navigator.language)) {
+        document.documentElement.classList.add('swap');
+        setTimeout(() => document.documentElement.classList.remove('swap'), 4000);
+      }
+    } catch {}
+  </script>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="stylesheet" href="/src/theme.css" />
   <style>
     :root { --good: var(--ok); --bad: var(--danger); }
+    .swap body { visibility: hidden; }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
     body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.65 var(--font-read); }
@@ -26,9 +36,10 @@
     .toc .back { border: 0; padding: 0 0 14px; color: var(--accent); font-weight: 600; }
     .toc h2 { font: 600 11px var(--font-ui); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 18px 0 6px; border: 0; padding: 0; }
     .toc .sub a { font-size: 13px; padding-left: 20px; }
-    main { min-width: 0; padding-bottom: 96px; }
+    .lang { position: absolute; top: 14px; right: 0; }
+    main { position: relative; min-width: 0; padding-bottom: 96px; }
 
-    .hero { padding: 32px 0 8px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; align-items: center; }
+    .hero { padding: 60px 0 8px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 32px; align-items: center; }
     h1 { font-size: clamp(32px, 4vw, 52px); line-height: 1.1; margin: 0 0 12px; }
     .lede { font-size: 22px; color: var(--muted); margin: 0; max-width: 40ch; }
     .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 22px; font-family: var(--font-ui); }
@@ -109,62 +120,63 @@
       .fig { position: static; margin: 12px 0 8px; }
       .cols2 { grid-template-columns: minmax(0, 1fr); }
     }
-    @media (max-width: 600px) { .bar { grid-template-columns: 1fr; } .bar span:last-child { grid-column: 1; } .pc { grid-template-columns: 1fr; } .lede { font-size: 19px; } }
+    @media (max-width: 600px) { td, th { hyphens: auto; overflow-wrap: anywhere; padding-inline: 5px; } .bar { grid-template-columns: 1fr; } .bar span:last-child { grid-column: 1; } .pc { grid-template-columns: 1fr; } .lede { font-size: 19px; } }
   </style>
 </head>
 <body>
 <div class="shell">
-  <nav class="toc" id="toc" aria-label="Índice"><a class="back" href="./">← Laboratório</a></nav>
+  <nav class="toc" id="toc" data-ta="topo.1" aria-label="Índice"><a data-t="topo.2" class="back" href="./">← Laboratório</a></nav>
 
   <main>
+    <span id="lang"></span>
     <header class="hero">
       <div>
-        <h1>A física do trebuchet</h1>
-        <p class="lede">Como uma alavanca, uma corda e uma pedra pesada transformam altura em alcance, e por que levou mil anos para acertar o projeto.</p>
+        <h1 data-t="topo.3">A física do trebuchet</h1>
+        <p data-t="topo.4" class="lede">Como uma alavanca, uma corda e uma pedra pesada transformam altura em alcance, e por que levou mil anos para acertar o projeto.</p>
         <div class="facts">
-          <div class="fact"><b>14 modelos</b><span>simulados no laboratório</span></div>
-          <div class="fact"><b>400 m</b><span>teto ideal com M/m = 100 e queda de 2 m</span></div>
-          <div class="fact"><b>~56 %</b><span>eficiência do contrapeso fixo padrão</span></div>
-          <div class="fact"><b>0,1 ms</b><span>passo de integração Runge–Kutta</span></div>
+          <div class="fact"><b data-t="topo.5">14 modelos</b><span data-t="topo.6">simulados no laboratório</span></div>
+          <div class="fact"><b data-t="topo.7">400 m</b><span data-t="topo.8">teto ideal com M/m = 100 e queda de 2 m</span></div>
+          <div class="fact"><b data-t="topo.9">~56 %</b><span data-t="topo.10">eficiência do contrapeso fixo padrão</span></div>
+          <div class="fact"><b data-t="topo.11">0,1 ms</b><span data-t="topo.12">passo de integração Runge–Kutta</span></div>
         </div>
       </div>
       <figure>
         <div class="mini" data-kind="hinged" data-fields="slingLength,releaseDeg" data-chart></div>
-        <figcaption>Contrapeso articulado em câmera lenta. Mude a funda ou o ângulo e solte o slider para ver o disparo de novo.</figcaption>
+        <figcaption data-t="topo.13">Contrapeso articulado em câmera lenta. Mude a funda ou o ângulo e solte o slider para ver o disparo de novo.</figcaption>
       </figure>
     </header>
 
     <section class="sec" id="historia">
-      <h2>1. Uma máquina de mil anos</h2>
+      <h2 data-t="historia.1">1. Uma máquina de mil anos</h2>
       <div class="txt">
-        <p>O trebuchet começou como uma máquina de <b>tração</b>: uma viga sobre um eixo, com uma funda numa ponta e cordas na outra, puxadas de uma vez por uma equipe. Textos chineses dos séculos IV–III a.C. já descrevem máquinas assim. A técnica atravessou a Ásia e chegou ao Mediterrâneo por volta do século VI, em cercos bizantinos e ávaros.</p>
-        <p>A grande virada veio no século XII, no Mediterrâneo oriental, quando as equipes foram trocadas por um <b>contrapeso</b>: uma caixa com toneladas de terra ou pedras. A energia deixou de depender do braço humano, e projéteis de dezenas a mais de cem quilos passaram a voar centenas de metros. Um tratado escrito para Saladino por volta de 1187 traz uma das primeiras descrições claras. Em 1268–1273, no cerco de Xiangyang, os mongóis de Kublai Khan usaram trebuchets de contrapeso construídos por engenheiros muçulmanos. Em 1304, Eduardo I da Inglaterra ergueu diante do Castelo de Stirling o famoso <i>Warwolf</i>. A artilharia de pólvora aposentou a máquina ao longo do século XV.</p>
-        <p class="note">O que importa para nós: o trebuchet é um problema de engenharia puro. Uma fonte de energia fixa (o contrapeso caindo uma certa altura) e a pergunta de como entregar o máximo dela ao projétil.</p>
+        <p data-t="historia.2">O trebuchet começou como uma máquina de <b>tração</b>: uma viga sobre um eixo, com uma funda numa ponta e cordas na outra, puxadas de uma vez por uma equipe. Textos chineses dos séculos IV–III a.C. já descrevem máquinas assim. A técnica atravessou a Ásia e chegou ao Mediterrâneo por volta do século VI, em cercos bizantinos e ávaros.</p>
+        <p data-t="historia.3">A grande virada veio no século XII, no Mediterrâneo oriental, quando as equipes foram trocadas por um <b>contrapeso</b>: uma caixa com toneladas de terra ou pedras. A energia deixou de depender do braço humano, e projéteis de dezenas a mais de cem quilos passaram a voar centenas de metros. Um tratado escrito para Saladino por volta de 1187 traz uma das primeiras descrições claras. Em 1268–1273, no cerco de Xiangyang, os mongóis de Kublai Khan usaram trebuchets de contrapeso construídos por engenheiros muçulmanos. Em 1304, Eduardo I da Inglaterra ergueu diante do Castelo de Stirling o famoso <i>Warwolf</i>. A artilharia de pólvora aposentou a máquina ao longo do século XV.</p>
+        <p data-t="historia.4" class="note">O que importa para nós: o trebuchet é um problema de engenharia puro. Uma fonte de energia fixa (o contrapeso caindo uma certa altura) e a pergunta de como entregar o máximo dela ao projétil.</p>
       </div>
       <figure class="fig">
-        <svg class="svg" id="tl-svg" viewBox="0 0 560 360" role="img" aria-label="Linha do tempo: tração na China (séc. IV a.C.), Mediterrâneo (séc. VI), contrapeso (séc. XII), tratado de Saladino (1187), Xiangyang (1268–73), Warwolf em Stirling (1304) e pólvora (séc. XV)"></svg>
-        <figcaption>Linha do tempo (sem escala). Cada marco troca a fonte de energia ou o alvo do projeto.</figcaption>
+        <svg class="svg" id="tl-svg" viewBox="0 0 560 360" role="img" data-ta="historia.5" aria-label="Linha do tempo: tração na China (séc. IV a.C.), Mediterrâneo (séc. VI), contrapeso (séc. XII), tratado de Saladino (1187), Xiangyang (1268–73), Warwolf em Stirling (1304) e pólvora (séc. XV)"></svg>
+        <figcaption data-t="historia.6">Linha do tempo (sem escala). Cada marco troca a fonte de energia ou o alvo do projeto.</figcaption>
       </figure>
     </section>
 
     <section class="sec" id="principio">
-      <h2>2. O princípio: trocar altura por velocidade</h2>
+      <h2 data-t="principio.1">2. O princípio: trocar altura por velocidade</h2>
       <div class="txt">
-        <p>Ao cair uma altura <span class="itex">\Delta h</span>, o contrapeso de massa <span class="itex">M</span> libera a energia</p>
+        <p data-t="principio.2">Ao cair uma altura <span class="itex">\Delta h</span>, o contrapeso de massa <span class="itex">M</span> libera a energia</p>
         <div class="tex">E = M\,g\,\Delta h .</div>
-        <p>Se toda ela virasse energia cinética do projétil de massa <span class="itex">m</span>, lançado do chão a 45° e sem ar, o alcance seria <span class="itex">R = v^2/g</span>, com <span class="itex">\tfrac12 m v^2 = E</span>:</p>
+        <p data-t="principio.3">Se toda ela virasse energia cinética do projétil de massa <span class="itex">m</span>, lançado do chão a 45° e sem ar, o alcance seria <span class="itex">R = v^2/g</span>, com <span class="itex">\tfrac12 m v^2 = E</span>:</p>
         <div class="tex">R_{\text{ideal}} = \frac{2E}{m\,g} = 2\,\Delta h\,\frac{M}{m}.</div>
-        <p>É o teto absoluto. Com <span class="itex">M/m = 100</span> e queda de 2 m, ele dá 400 m. A <b>eficiência</b> mede quanto desse teto chega de fato ao projétil no instante da soltura:</p>
+        <p data-t="principio.4">É o teto absoluto. Com <span class="itex">M/m = 100</span> e queda de 2 m, ele dá 400 m. A <b>eficiência</b> mede quanto desse teto chega de fato ao projétil no instante da soltura:</p>
         <div class="tex">\eta = \frac{\tfrac12 m v^2 + m g\,\Delta h_p}{M g\,\Delta h}.</div>
-        <p>A energia que não chega ao projétil fica no balanço do contrapeso, na rotação do braço e, numa parte pequena, no atrito e no ar. Quase toda a história da evolução do trebuchet é uma briga para aumentar <span class="itex">\eta</span>.</p>
-        <h3>Por que mais contrapeso rende cada vez menos</h3>
-        <p>Considere a versão mais simples: uma alavanca rígida e sem massa, com o contrapeso a uma distância <span class="itex">L_2</span> do eixo e o projétil preso na ponta, a <span class="itex">L_1</span>. Chamando de <span class="itex">\mu = M/m</span> a razão de massas e de <span class="itex">\rho = L_1/L_2</span> a razão de braços, a conservação de energia dá</p>
+        <p data-t="principio.5">A energia que não chega ao projétil fica no balanço do contrapeso, na rotação do braço e, numa parte pequena, no atrito e no ar. Quase toda a história da evolução do trebuchet é uma briga para aumentar <span class="itex">\eta</span>.</p>
+        <h3 data-t="principio.6">Por que mais contrapeso rende cada vez menos</h3>
+        <p data-t="principio.7">Considere a versão mais simples: uma alavanca rígida e sem massa, com o contrapeso a uma distância <span class="itex">L_2</span> do eixo e o projétil preso na ponta, a <span class="itex">L_1</span>. Chamando de <span class="itex">\mu = M/m</span> a razão de massas e de <span class="itex">\rho = L_1/L_2</span> a razão de braços, a conservação de energia dá</p>
         <div class="tex">v^2 = \underbrace{2 g L_2\,\Delta s}_{v_{\text{queda}}^2}\;\rho^2\,\frac{\mu - \rho}{\mu + \rho^2},</div>
-        <p>em que <span class="itex">v_{\text{queda}}</span> é a velocidade que o contrapeso teria em queda livre e <span class="itex">\Delta s</span> é a variação de <span class="itex">\sin\theta</span> no giro. Quando <span class="itex">\mu \to \infty</span>, a fração tende a 1 e <span class="itex">v \to \rho\, v_{\text{queda}}</span>: o projétil nunca anda mais rápido que a razão de braços vezes a queda livre do contrapeso. Dobrar um contrapeso que já é enorme quase não muda nada. O ganho de verdade está na <b>geometria</b>.</p>
+        <p data-t="principio.8">em que <span class="itex">v_{\text{queda}}</span> é a velocidade que o contrapeso teria em queda livre e <span class="itex">\Delta s</span> é a variação de <span class="itex">\sin\theta</span> no giro. Quando <span class="itex">\mu \to \infty</span>, a fração tende a 1 e <span class="itex">v \to \rho\, v_{\text{queda}}</span>: o projétil nunca anda mais rápido que a razão de braços vezes a queda livre do contrapeso. Dobrar um contrapeso que já é enorme quase não muda nada. O ganho de verdade está na <b>geometria</b>.</p>
       </div>
       <div class="fig">
         <figure>
-          <svg class="svg" viewBox="0 0 520 300" role="img" aria-label="Anatomia de um trebuchet de contrapeso: estrutura em A, eixo, braço longo com a funda e o projétil, braço curto com o contrapeso">
+          <svg class="svg" viewBox="0 0 520 300" role="img" data-ta="principio.9" aria-label="Anatomia de um trebuchet de contrapeso: estrutura em A, eixo, braço longo com a funda e o projétil, braço curto com o contrapeso">
             <line class="th" x1="20" y1="270" x2="500" y2="270"/>
             <path class="th" d="M200 270 L250 110 L300 270" stroke-width="5"/>
             <line class="ln" x1="110" y1="236" x2="285" y2="79"/>
@@ -173,52 +185,52 @@
             <path class="acs" d="M110 236 Q70 262 62 262"/>
             <circle class="ac" cx="60" cy="262" r="9"/>
             <circle class="dot" cx="250" cy="110" r="6"/>
-            <text x="262" y="150" class="m">eixo</text>
-            <text x="150" y="138" class="m" transform="rotate(-42 150 138)">braço longo L₁</text>
-            <text x="318" y="64" class="m">braço curto L₂</text>
-            <text x="324" y="104">contrapeso</text>
-            <text x="22" y="236" class="m">funda</text>
-            <text x="20" y="290">projétil m</text>
-            <text x="330" y="262" class="m">estrutura em A</text>
+            <text data-t="principio.10" x="262" y="150" class="m">eixo</text>
+            <text data-t="principio.11" x="150" y="138" class="m" transform="rotate(-42 150 138)">braço longo L₁</text>
+            <text data-t="principio.12" x="318" y="64" class="m">braço curto L₂</text>
+            <text data-t="principio.13" x="324" y="104">contrapeso</text>
+            <text data-t="principio.14" x="22" y="236" class="m">funda</text>
+            <text data-t="principio.15" x="20" y="290">projétil m</text>
+            <text data-t="principio.16" x="330" y="262" class="m">estrutura em A</text>
             <path class="dash" d="M322 96 V250 M314 250 H322"/>
             <text x="330" y="184">Δh</text>
           </svg>
-          <figcaption>Anatomia de um trebuchet de contrapeso fixo, armado. A queda Δh do contrapeso é a fonte de toda a energia.</figcaption>
+          <figcaption data-t="principio.17">Anatomia de um trebuchet de contrapeso fixo, armado. A queda Δh do contrapeso é a fonte de toda a energia.</figcaption>
         </figure>
         <figure style="margin-top:16px">
-          <div class="panel"><canvas id="returns" height="260" role="img" aria-label="Gráfico: velocidade do projétil relativa à queda livre em função da razão de massas, para três razões de braços"></canvas>
-          <p class="out" id="returns-out">Passe o mouse sobre o gráfico.</p></div>
-          <figcaption>Retorno decrescente: depois de M/m ≈ 100 a curva praticamente achata. O que muda a altura da curva é a razão de braços ρ.</figcaption>
+          <div class="panel"><canvas id="returns" height="260" role="img" data-ta="principio.18" aria-label="Gráfico: velocidade do projétil relativa à queda livre em função da razão de massas, para três razões de braços"></canvas>
+          <p data-t="principio.19" class="out" id="returns-out">Passe o mouse sobre o gráfico.</p></div>
+          <figcaption data-t="principio.20">Retorno decrescente: depois de M/m ≈ 100 a curva praticamente achata. O que muda a altura da curva é a razão de braços ρ.</figcaption>
         </figure>
       </div>
     </section>
 
     <section class="sec" id="fases">
-      <h2>3. As quatro fases do disparo</h2>
+      <h2 data-t="fases.1">3. As quatro fases do disparo</h2>
       <div class="txt">
         <ol>
-          <li><b>Arrasto na calha.</b> O contrapeso começa a cair, o braço gira, e a funda arrasta o projétil <i>para trás</i>, deslizando numa calha sob a máquina.</li>
-          <li><b>Giro da funda.</b> O projétil levanta e a funda passa a girar em torno da ponta do braço como um segundo pêndulo. É o efeito chicote: a ponta do braço desacelera enquanto a funda acelera.</li>
-          <li><b>Liberação.</b> Um anel na ponta da funda escorrega de um pino no braço quando a funda atinge certo ângulo. A forma do pino define o momento. No simulador, a soltura acontece quando a velocidade do projétil aponta para o ângulo escolhido.</li>
-          <li><b>Voo balístico.</b> Daí em diante só agem a gravidade e o ar.</li>
+          <li data-t="fases.2"><b>Arrasto na calha.</b> O contrapeso começa a cair, o braço gira, e a funda arrasta o projétil <i>para trás</i>, deslizando numa calha sob a máquina.</li>
+          <li data-t="fases.3"><b>Giro da funda.</b> O projétil levanta e a funda passa a girar em torno da ponta do braço como um segundo pêndulo. É o efeito chicote: a ponta do braço desacelera enquanto a funda acelera.</li>
+          <li data-t="fases.4"><b>Liberação.</b> Um anel na ponta da funda escorrega de um pino no braço quando a funda atinge certo ângulo. A forma do pino define o momento. No simulador, a soltura acontece quando a velocidade do projétil aponta para o ângulo escolhido.</li>
+          <li data-t="fases.5"><b>Voo balístico.</b> Daí em diante só agem a gravidade e o ar.</li>
         </ol>
-        <p>No gráfico, veja a energia passando do contrapeso (laranja) para o projétil (azul). Mude a funda e o ângulo, solte o slider, e o disparo se repete. Clique no desenho para repetir.</p>
+        <p data-t="fases.6">No gráfico, veja a energia passando do contrapeso (laranja) para o projétil (azul). Mude a funda e o ângulo, solte o slider, e o disparo se repete. Clique no desenho para repetir.</p>
       </div>
       <div class="fig"><div class="mini" data-kind="fixed" data-fields="slingLength,releaseDeg" data-chart></div></div>
       <div class="full" style="margin-top:20px">
-        <div class="story" id="story" aria-label="Quadros do disparo"></div>
-        <p class="note">Quadros reais da simulação do contrapeso fixo padrão, do armado ao voo.</p>
+        <div class="story" id="story" data-ta="fases.7" aria-label="Quadros do disparo"></div>
+        <p data-t="fases.8" class="note">Quadros reais da simulação do contrapeso fixo padrão, do armado ao voo.</p>
       </div>
     </section>
 
     <section class="sec" id="lagrange">
-      <h2>4. Equações de movimento (Lagrange)</h2>
+      <h2 data-t="lagrange.1">4. Equações de movimento (Lagrange)</h2>
       <div class="txt">
-        <p>Trebuchets são sistemas de corpos rígidos ligados por juntas, o terreno natural da mecânica de Lagrange: escolhemos coordenadas que já respeitam as ligações, escrevemos a energia cinética <span class="itex">T</span> e a potencial <span class="itex">V</span>, e as equações saem de</p>
+        <p data-t="lagrange.2">Trebuchets são sistemas de corpos rígidos ligados por juntas, o terreno natural da mecânica de Lagrange: escolhemos coordenadas que já respeitam as ligações, escrevemos a energia cinética <span class="itex">T</span> e a potencial <span class="itex">V</span>, e as equações saem de</p>
         <div class="tex">\frac{d}{dt}\frac{\partial \mathcal{L}}{\partial \dot q_k} - \frac{\partial \mathcal{L}}{\partial q_k} = 0, \qquad \mathcal{L} = T - V.</div>
       </div>
       <figure class="fig">
-        <svg class="svg" viewBox="0 0 420 260" role="img" aria-label="Coordenadas: ângulo θ do braço longo com a horizontal e ângulo ψ da funda de comprimento Ls">
+        <svg class="svg" viewBox="0 0 420 260" role="img" data-ta="lagrange.3" aria-label="Coordenadas: ângulo θ do braço longo com a horizontal e ângulo ψ da funda de comprimento Ls">
           <line class="dash" x1="30" y1="170" x2="400" y2="170"/>
           <line class="dash" x1="283" y1="84" x2="400" y2="84"/>
           <line class="ln" x1="160" y1="170" x2="283" y2="84"/>
@@ -235,148 +247,186 @@
           <text x="120" y="212" class="m">M, L₂</text>
           <text x="164" y="190" class="m">O</text>
         </svg>
-        <figcaption>Coordenadas generalizadas do trebuchet com funda: θ gira o braço, ψ gira a funda.</figcaption>
+        <figcaption data-t="lagrange.4">Coordenadas generalizadas do trebuchet com funda: θ gira o braço, ψ gira a funda.</figcaption>
       </figure>
       <div class="full cols2">
         <div class="txt">
-          <h3>Alavanca rígida (sem funda)</h3>
-          <p>Uma coordenada só: o ângulo <span class="itex">\theta</span> do braço longo com a horizontal. O braço tem massa <span class="itex">m_b</span>, comprimento <span class="itex">L_1+L_2</span> e centro de massa a <span class="itex">d = (L_1-L_2)/2</span> do eixo. Então</p>
+          <h3 data-t="lagrange.5">Alavanca rígida (sem funda)</h3>
+          <p data-t="lagrange.6">Uma coordenada só: o ângulo <span class="itex">\theta</span> do braço longo com a horizontal. O braço tem massa <span class="itex">m_b</span>, comprimento <span class="itex">L_1+L_2</span> e centro de massa a <span class="itex">d = (L_1-L_2)/2</span> do eixo. Então</p>
           <div class="tex">T = \tfrac12 I_O\,\dot\theta^2, \qquad I_O = M L_2^2 + m L_1^2 + m_b\!\left(\tfrac{(L_1+L_2)^2}{12} + d^2\right),</div>
           <div class="tex">V = g\,\sin\theta\,\big(m L_1 + m_b d - M L_2\big),</div>
           <div class="tex">\boxed{\,I_O\,\ddot\theta = -g\cos\theta\,\big(m L_1 + m_b d - M L_2\big)\,}</div>
-          <p>Repare no <span class="itex">m_b d^2</span> e no <span class="itex">m_b (L_1+L_2)^2/12</span> dentro de <span class="itex">I_O</span>: toda massa do braço longe do eixo é inércia que o contrapeso precisa acelerar sem nenhum retorno. Daí a regra de braços leves e afinados na ponta.</p>
+          <p data-t="lagrange.7">Repare no <span class="itex">m_b d^2</span> e no <span class="itex">m_b (L_1+L_2)^2/12</span> dentro de <span class="itex">I_O</span>: toda massa do braço longe do eixo é inércia que o contrapeso precisa acelerar sem nenhum retorno. Daí a regra de braços leves e afinados na ponta.</p>
         </div>
         <div class="txt">
-          <h3>Com funda: dois graus de liberdade acoplados</h3>
-          <p>Agora o projétil pende de uma funda de comprimento <span class="itex">L_s</span> com ângulo absoluto <span class="itex">\psi</span>. Sua posição é</p>
+          <h3 data-t="lagrange.8">Com funda: dois graus de liberdade acoplados</h3>
+          <p data-t="lagrange.9">Agora o projétil pende de uma funda de comprimento <span class="itex">L_s</span> com ângulo absoluto <span class="itex">\psi</span>. Sua posição é</p>
           <div class="tex">\mathbf{p} = L_1(\cos\theta, \sin\theta) + L_s(\cos\psi, \sin\psi),</div>
           <div class="tex">|\dot{\mathbf p}|^2 = L_1^2\dot\theta^2 + L_s^2\dot\psi^2 + 2L_1L_s\,\dot\theta\dot\psi\cos(\theta-\psi).</div>
-          <p>Com <span class="itex">I_O</span> agora sem o termo do projétil, e abreviando <span class="itex">c = \cos(\theta-\psi)</span>, <span class="itex">s = \sin(\theta-\psi)</span> e <span class="itex">K = m_b d - M L_2 + m L_1</span>, as equações de Lagrange dão o sistema acoplado</p>
+          <p data-t="lagrange.10">Com <span class="itex">I_O</span> agora sem o termo do projétil, e abreviando <span class="itex">c = \cos(\theta-\psi)</span>, <span class="itex">s = \sin(\theta-\psi)</span> e <span class="itex">K = m_b d - M L_2 + m L_1</span>, as equações de Lagrange dão o sistema acoplado</p>
           <div class="tex">\begin{aligned}
 (I_O + m L_1^2)\,\ddot\theta + m L_1 L_s\,(c\,\ddot\psi + s\,\dot\psi^2) &= -g K\cos\theta\\
 m L_s^2\,\ddot\psi + m L_1 L_s\,(c\,\ddot\theta - s\,\dot\theta^2) &= -m g L_s\cos\psi
 \end{aligned}</div>
-          <p>Os termos com <span class="itex">\dot\theta^2</span> e <span class="itex">\dot\psi^2</span> são a força centrífuga de um corpo sobre o outro. É por eles que a energia escoa do braço para a funda: o chicote. Na fase da calha, a restrição <span class="itex">y_p = r</span> entra com um multiplicador <span class="itex">N \ge 0</span> (a força normal). O projétil decola quando <span class="itex">N</span> teria que ficar negativo.</p>
-          <p class="note">Verificação: as duas equações acima foram conferidas contra o motor do simulador. As acelerações batem até a 6ª casa decimal (arquivo <code>test/lagrange.test.ts</code>).</p>
+          <p data-t="lagrange.11">Os termos com <span class="itex">\dot\theta^2</span> e <span class="itex">\dot\psi^2</span> são a força centrífuga de um corpo sobre o outro. É por eles que a energia escoa do braço para a funda: o chicote. Na fase da calha, a restrição <span class="itex">y_p = r</span> entra com um multiplicador <span class="itex">N \ge 0</span> (a força normal). O projétil decola quando <span class="itex">N</span> teria que ficar negativo.</p>
+          <p data-t="lagrange.12" class="note">Verificação: as duas equações acima foram conferidas contra o motor do simulador. As acelerações batem até a 6ª casa decimal (arquivo <code>test/lagrange.test.ts</code>).</p>
         </div>
       </div>
       <div class="full txt" style="max-width:none">
-        <h3>Por que o simulador não usa essas equações</h3>
-        <p style="max-width:120ch">Cada variante pede uma nova derivação: o contrapeso articulado acrescenta um terceiro ângulo, e o floating arm troca o eixo fixo por um trilho. Por isso o simulador usa o método geral das <b>coordenadas máximas</b>: cada corpo tem <span class="itex">(x, y, \theta)</span>, e cada junta é uma restrição <span class="itex">C(\mathbf q) = 0</span>. As equações viram</p>
+        <h3 data-t="lagrange.13">Por que o simulador não usa essas equações</h3>
+        <p data-t="lagrange.14" style="max-width:120ch">Cada variante pede uma nova derivação: o contrapeso articulado acrescenta um terceiro ângulo, e o floating arm troca o eixo fixo por um trilho. Por isso o simulador usa o método geral das <b>coordenadas máximas</b>: cada corpo tem <span class="itex">(x, y, \theta)</span>, e cada junta é uma restrição <span class="itex">C(\mathbf q) = 0</span>. As equações viram</p>
         <div class="tex">\mathbf M\,\ddot{\mathbf q} = \mathbf F + \mathbf J^{\mathsf T}\boldsymbol\lambda, \qquad \mathbf J\,\ddot{\mathbf q} = -\dot{\mathbf J}\,\dot{\mathbf q} - 2\alpha\,\dot{\mathbf C} - \beta^2\mathbf C,</div>
-        <p style="max-width:120ch">em que <span class="itex">\mathbf J = \partial \mathbf C/\partial \mathbf q</span> e os multiplicadores <span class="itex">\boldsymbol\lambda</span> são exatamente as <b>forças de reação</b> nas juntas: a carga no eixo e a tração na funda, de graça. Os termos com <span class="itex">\alpha, \beta</span> (estabilização de Baumgarte) corrigem a deriva numérica. A integração usa Runge–Kutta de 4ª ordem com passo de 0,1 ms.</p>
+        <p data-t="lagrange.15" style="max-width:120ch">em que <span class="itex">\mathbf J = \partial \mathbf C/\partial \mathbf q</span> e os multiplicadores <span class="itex">\boldsymbol\lambda</span> são exatamente as <b>forças de reação</b> nas juntas: a carga no eixo e a tração na funda, de graça. Os termos com <span class="itex">\alpha, \beta</span> (estabilização de Baumgarte) corrigem a deriva numérica. A integração usa Runge–Kutta de 4ª ordem com passo de 0,1 ms.</p>
       </div>
     </section>
 
     <section class="sec" id="voo">
-      <h2>5. O voo, com ar</h2>
+      <h2 data-t="voo.1">5. O voo, com ar</h2>
       <div class="txt">
-        <p>Depois da soltura, o projétil é um ponto sob gravidade e arrasto quadrático:</p>
+        <p data-t="voo.2">Depois da soltura, o projétil é um ponto sob gravidade e arrasto quadrático:</p>
         <div class="tex">m\,\dot{\mathbf v} = -m g\,\hat{\mathbf y} - \tfrac12\rho\,C_d A\,|\mathbf v|\,\mathbf v.</div>
-        <p>Não há solução fechada, então o simulador integra numericamente. Uma escala útil é a velocidade terminal <span class="itex">v_t = \sqrt{2mg/(\rho C_d A)}</span>. Para uma pedra de 10 kg com 20 cm de diâmetro, <span class="itex">v_t \approx 104</span> m/s. Saindo a 45 m/s, o ar já come cerca de 15% do alcance. Por isso, com ar e soltura alta, o ângulo ótimo fica abaixo de 45°: o otimizador do laboratório acha cerca de 36°.</p>
+        <p data-t="voo.3">Não há solução fechada, então o simulador integra numericamente. Uma escala útil é a velocidade terminal <span class="itex">v_t = \sqrt{2mg/(\rho C_d A)}</span>. Para uma pedra de 10 kg com 20 cm de diâmetro, <span class="itex">v_t \approx 104</span> m/s. Saindo a 45 m/s, o ar já come cerca de 15% do alcance. Por isso, com ar e soltura alta, o ângulo ótimo fica abaixo de 45°: o otimizador do laboratório acha cerca de 36°.</p>
       </div>
       <div class="fig">
         <div class="panel">
-          <canvas id="air" height="260" role="img" aria-label="Trajetórias do projétil com e sem ar"></canvas>
+          <canvas id="air" height="260" role="img" data-ta="voo.4" aria-label="Trajetórias do projétil com e sem ar"></canvas>
           <div class="ctl" id="air-ctl"></div>
           <p class="out" id="air-out"></p>
         </div>
-        <figcaption>Pedra de 10 kg, 20 cm de diâmetro, lançada do chão. Tracejado: sem ar. Linha cheia: com arrasto.</figcaption>
+        <figcaption data-t="voo.5">Pedra de 10 kg, 20 cm de diâmetro, lançada do chão. Tracejado: sem ar. Linha cheia: com arrasto.</figcaption>
       </div>
     </section>
 
     <section class="sec" id="articulado">
-      <h2>6. Por que o contrapeso articulado venceu</h2>
+      <h2 data-t="articulado.1">6. Por que o contrapeso articulado venceu</h2>
       <div class="txt">
-        <p>No contrapeso fixo, a massa descreve um arco e chega ao fundo ainda balançando para a frente. Essa energia horizontal é desperdiçada. Pendurado numa articulação, o contrapeso cai quase na vertical e entrega mais ao braço. O <b>floating arm</b>, moderno, leva a ideia ao extremo: guia vertical para o contrapeso e eixo rolando num trilho. Compare os tipos com os mesmos parâmetros:</p>
-        <p>O <b>MURLIN</b> e a <b>roda</b> atacam a mesma perda por outro caminho: a corda do contrapeso desenrola de um tambor cujo raio <span class="itex">r(\varphi)</span> diminui ao longo do giro. A velocidade do contrapeso é <span class="itex">v = r\,\omega</span>: no início o raio grande dá torque <span class="itex">T r</span> para arrancar o braço; no fim, com <span class="itex">r</span> pequeno, o braço gira rápido enquanto o contrapeso quase para, e a energia cinética que sobraria nele, <span class="itex">\tfrac12 M r^2\omega^2</span>, vai para o braço. É um câmbio contínuo. No simulador, a queda é <span class="itex">\Delta y = \int r\,d\varphi</span>, uma única restrição entre a altura do contrapeso e o ângulo do braço.</p>
-        <p class="note">Repare na última coluna: o articulado ganha em alcance, mas a parada brusca do balanço produz picos de força no eixo muito maiores. Para quem constrói um de verdade, isso é dimensionamento estrutural.</p>
+        <p data-t="articulado.2">No contrapeso fixo, a massa descreve um arco e chega ao fundo ainda balançando para a frente. Essa energia horizontal é desperdiçada. Pendurado numa articulação, o contrapeso cai quase na vertical e entrega mais ao braço. O <b>floating arm</b>, moderno, leva a ideia ao extremo: guia vertical para o contrapeso e eixo rolando num trilho. Compare os tipos com os mesmos parâmetros:</p>
+        <p data-t="articulado.3">O <b>MURLIN</b> e a <b>roda</b> atacam a mesma perda por outro caminho: a corda do contrapeso desenrola de um tambor cujo raio <span class="itex">r(\varphi)</span> diminui ao longo do giro. A velocidade do contrapeso é <span class="itex">v = r\,\omega</span>: no início o raio grande dá torque <span class="itex">T r</span> para arrancar o braço; no fim, com <span class="itex">r</span> pequeno, o braço gira rápido enquanto o contrapeso quase para, e a energia cinética que sobraria nele, <span class="itex">\tfrac12 M r^2\omega^2</span>, vai para o braço. É um câmbio contínuo. No simulador, a queda é <span class="itex">\Delta y = \int r\,d\varphi</span>, uma única restrição entre a altura do contrapeso e o ângulo do braço.</p>
+        <p data-t="articulado.4" class="note">Repare na última coluna: o articulado ganha em alcance, mas a parada brusca do balanço produz picos de força no eixo muito maiores. Para quem constrói um de verdade, isso é dimensionamento estrutural.</p>
       </div>
       <div class="fig"><div class="compare" data-kinds="fixed,hinged,floating" data-fields="cwMass,projMass,longArm,slingLength"></div></div>
     </section>
 
     <section class="sec" id="variaveis">
-      <h2>7. As variáveis que importam</h2>
+      <h2 data-t="variaveis.1">7. As variáveis que importam</h2>
       <div class="full">
         <table>
-          <tr><th>Variável</th><th>Efeito</th><th>Regra prática</th></tr>
-          <tr><td>Razão de massas <span class="itex">M/m</span></td><td>Energia disponível por kg de projétil, com retorno decrescente.</td><td>~50 a 150</td></tr>
-          <tr><td>Razão de braços <span class="itex">L_1/L_2</span></td><td>Multiplica a velocidade, mas reduz a força. Existe um ótimo para cada <span class="itex">M/m</span>.</td><td>~3 a 6</td></tr>
-          <tr><td>Funda <span class="itex">L_s</span></td><td>Segundo estágio da alavanca e chicote.</td><td>próxima do braço longo</td></tr>
-          <tr><td>Ângulo de liberação</td><td>Define a direção de saída.</td><td>~35–45°, menos com ar e altura</td></tr>
-          <tr><td>Massa do braço</td><td>Inércia sem retorno.</td><td>a menor possível com rigidez</td></tr>
-          <tr><td>Tipo de contrapeso</td><td>Arco (fixo) contra queda vertical (articulado, floating arm).</td><td>articulado ou guiado</td></tr>
+          <tr><th data-t="variaveis.2">Variável</th><th data-t="variaveis.3">Efeito</th><th data-t="variaveis.4">Regra prática</th></tr>
+          <tr><td data-t="variaveis.5">Razão de massas <span class="itex">M/m</span></td><td data-t="variaveis.6">Energia disponível por kg de projétil, com retorno decrescente.</td><td>~50–150</td></tr>
+          <tr><td data-t="variaveis.7">Razão de braços <span class="itex">L_1/L_2</span></td><td data-t="variaveis.8">Multiplica a velocidade, mas reduz a força. Existe um ótimo para cada <span class="itex">M/m</span>.</td><td>~3–6</td></tr>
+          <tr><td data-t="variaveis.9">Funda <span class="itex">L_s</span></td><td data-t="variaveis.10">Segundo estágio da alavanca e chicote.</td><td data-t="variaveis.11">próxima do braço longo</td></tr>
+          <tr><td data-t="variaveis.12">Ângulo de liberação</td><td data-t="variaveis.13">Define a direção de saída.</td><td data-t="variaveis.14">~35–45°, menos com ar e altura</td></tr>
+          <tr><td data-t="variaveis.15">Massa do braço</td><td data-t="variaveis.16">Inércia sem retorno.</td><td data-t="variaveis.17">a menor possível com rigidez</td></tr>
+          <tr><td data-t="variaveis.18">Tipo de contrapeso</td><td data-t="variaveis.19">Arco (fixo) contra queda vertical (articulado, floating arm).</td><td data-t="variaveis.20">articulado ou guiado</td></tr>
         </table>
-        <p class="note">As faixas são indicativas, não leis. O ótimo depende do conjunto, e é para isso que serve o otimizador.</p>
+        <p data-t="variaveis.21" class="note">As faixas são indicativas, não leis. O ótimo depende do conjunto, e é para isso que serve o otimizador.</p>
       </div>
     </section>
 
     <section class="sec" id="otimizacao">
-      <h2>8. Otimizando</h2>
+      <h2 data-t="otimizacao.1">8. Otimizando</h2>
       <div class="txt">
-        <p>O alcance é uma função de muitas variáveis sem fórmula fechada, só uma simulação para cada ponto. Para isso servem métodos <b>sem derivadas</b>. O laboratório usa o <b>Nelder–Mead</b>: um simplex, que é um triângulo no caso de duas variáveis, se reflete, expande e contrai rumo ao melhor ponto, usando apenas comparações de valores. Ele acha um <b>ótimo local</b>, então vale partir de pontos diferentes e comparar.</p>
-        <p>A <b>varredura</b> faz o oposto: em vez de procurar, desenha o terreno. No mapa de calor de funda × ângulo, a região boa é inclinada: no contrapeso fixo padrão, o melhor ângulo cai de ~40° com funda de 3 m para ~36° com 4,5 m e ~34° com 6 m. Com 7,5 m, o disparo colapsa para menos de 30 m. As variáveis interagem, e é por isso que otimizar uma de cada vez costuma falhar.</p>
-        <p><a href="./">Abra o laboratório</a>, escolha um tipo e use os painéis "Otimizar" e "Varredura". Ou desenhe sua própria máquina no editor livre.</p>
+        <p data-t="otimizacao.2">O alcance é uma função de muitas variáveis sem fórmula fechada, só uma simulação para cada ponto. Para isso servem métodos <b>sem derivadas</b>. O laboratório usa o <b>Nelder–Mead</b>: um simplex, que é um triângulo no caso de duas variáveis, se reflete, expande e contrai rumo ao melhor ponto, usando apenas comparações de valores. Ele acha um <b>ótimo local</b>, então vale partir de pontos diferentes e comparar.</p>
+        <p data-t="otimizacao.3">A <b>varredura</b> faz o oposto: em vez de procurar, desenha o terreno. No mapa de calor de funda × ângulo, a região boa é inclinada: no contrapeso fixo padrão, o melhor ângulo cai de ~40° com funda de 3 m para ~36° com 4,5 m e ~34° com 6 m. Com 7,5 m, o disparo colapsa para menos de 30 m. As variáveis interagem, e é por isso que otimizar uma de cada vez costuma falhar.</p>
+        <p data-t="otimizacao.4"><a href="./">Abra o laboratório</a>, escolha um tipo e use o modo <b>Otimizar</b>, que também tem a varredura. Ou desenhe sua própria máquina no editor livre.</p>
       </div>
       <figure class="fig">
-        <div class="panel"><canvas id="heat" height="340" role="img" aria-label="Mapa de calor do alcance do contrapeso fixo em função do comprimento da funda e do ângulo de liberação"></canvas>
-        <p class="out" id="heat-out" role="status">Calculando 81 simulações…</p></div>
-        <figcaption>Mapa de calor real: alcance do contrapeso fixo padrão por funda × ângulo de liberação. O contorno marca o melhor ponto; o círculo, o ajuste padrão.</figcaption>
+        <div class="panel"><canvas id="heat" height="340" role="img" data-ta="otimizacao.5" aria-label="Mapa de calor do alcance do contrapeso fixo em função do comprimento da funda e do ângulo de liberação"></canvas>
+        <p data-t="otimizacao.6" class="out" id="heat-out" role="status">Calculando 81 simulações…</p></div>
+        <figcaption data-t="otimizacao.7">Mapa de calor real: alcance do contrapeso fixo padrão por funda × ângulo de liberação. O contorno marca o melhor ponto; o círculo, o ajuste padrão.</figcaption>
       </figure>
     </section>
 
     <section class="sec" id="modelos">
-      <h2>9. Os modelos do laboratório</h2>
+      <h2 data-t="modelos.1">9. Os modelos do laboratório</h2>
       <div class="txt">
-        <p>Cada modelo abaixo é o mesmo simulador com uma geometria diferente, partindo dos ajustes padrão do laboratório. Compare com cuidado: o alcance também depende do tamanho da máquina (o Walking arm é uma máquina de bancada, os outros têm braços de 2 a 5 m).</p>
+        <p data-t="modelos.2">Cada modelo abaixo é o mesmo simulador com uma geometria diferente, partindo dos ajustes padrão do laboratório. Compare com cuidado: o alcance também depende do tamanho da máquina (o Walking arm é uma máquina de bancada, os outros têm braços de 2 a 5 m).</p>
       </div>
       <div class="fig panel" style="position:static">
-        <div class="bars" id="rank" aria-live="polite">Calculando…</div>
+        <div data-t="modelos.3" class="bars" id="rank" aria-live="polite">Calculando…</div>
       </div>
       <div class="models" id="models"></div>
     </section>
 
     <section class="sec" id="tresd">
-      <h2>10. Em três dimensões</h2>
+      <h2 data-t="tresd.1">10. Em três dimensões</h2>
       <div class="txt">
-        <p>Um trebuchet simétrico não tem nenhuma força fora do seu plano, e por isso um modelo plano basta para ele. O laboratório tem também um solver 3D (botão <b>Vista 3D</b>), escrito como generalização exata do plano. Rodado nos 14 tipos, ele reproduz o solver 2D com diferença de ~10⁻¹² no alcance, na eficiência, na força no eixo e na flexão do braço, e o desvio lateral sai exatamente zero.</p>
-        <p>Em 3D, cada corpo ganha seis graus de liberdade. A orientação é um quatérnion, a inércia passa a ser um tensor no referencial do mundo, <span class="itex">I_w = R\,I\,R^\top</span>, e aparece o termo giroscópico:</p>
+        <p data-t="tresd.2">Um trebuchet simétrico não tem nenhuma força fora do seu plano, e por isso um modelo plano basta para ele. O laboratório tem também um solver 3D (botão <b>3D</b> sobre o desenho), escrito como generalização exata do plano. Rodado nos 14 tipos, ele reproduz o solver 2D com diferença de ~10⁻¹² no alcance, na eficiência, na força no eixo e na flexão do braço, e o desvio lateral sai exatamente zero.</p>
+        <p data-t="tresd.3">Em 3D, cada corpo ganha seis graus de liberdade. A orientação é um quatérnion, a inércia passa a ser um tensor no referencial do mundo, <span class="itex">I_w = R\,I\,R^\top</span>, e aparece o termo giroscópico:</p>
         <div class="tex">I_w\,\dot{\boldsymbol\omega} = \boldsymbol\tau - \boldsymbol\omega\times(I_w\,\boldsymbol\omega).</div>
-        <p>Uma articulação vira cinco restrições: três prendem o ponto e duas mantêm os eixos alinhados. As juntas "planas" (batente, solda, tambor) medem a torção em torno do eixo da articulação. Além da comparação com o 2D, o solver passa por testes de física pura:</p>
+        <p data-t="tresd.4">Uma articulação vira cinco restrições: três prendem o ponto e duas mantêm os eixos alinhados. As juntas "planas" (batente, solda, tambor) medem a torção em torno do eixo da articulação. Além da comparação com o 2D, o solver passa por testes de física pura:</p>
         <ul>
-          <li>o pêndulo cônico, que mantém a altura constante e tem período <span class="itex">2\pi\sqrt{L\cos\alpha/g}</span>;</li>
-          <li>o corpo livre girando perto do eixo intermediário, que conserva o momento angular e a energia em 10⁻⁶ e mesmo assim vira de ponta-cabeça (efeito Dzhanibekov).</li>
+          <li data-t="tresd.5">o pêndulo cônico, que mantém a altura constante e tem período <span class="itex">2\pi\sqrt{L\cos\alpha/g}</span>;</li>
+          <li data-t="tresd.6">o corpo livre girando perto do eixo intermediário, que conserva o momento angular e a energia em 10⁻⁶ e mesmo assim vira de ponta-cabeça (efeito Dzhanibekov).</li>
         </ul>
-        <p>O que tira o tiro do plano:</p>
+        <p data-t="tresd.7">O que tira o tiro do plano:</p>
         <ul>
-          <li><b>vento cruzado</b>: o arrasto age sobre a velocidade relativa ao ar, <span class="itex">\mathbf v - \mathbf w</span>;</li>
-          <li><b>pino de soltura fora do centro</b>: a funda puxa a pedra de lado;</li>
-          <li><b>eixo torto</b>: o braço gira num plano inclinado.</li>
+          <li data-t="tresd.8"><b>vento cruzado</b>: o arrasto age sobre a velocidade relativa ao ar, <span class="itex">\mathbf v - \mathbf w</span>;</li>
+          <li data-t="tresd.9"><b>pino de soltura fora do centro</b>: a funda puxa a pedra de lado;</li>
+          <li data-t="tresd.10"><b>eixo torto</b>: o braço gira num plano inclinado.</li>
         </ul>
-        <p>A correção de verdade é a <b>mira</b>, girar a máquina inteira. No gráfico (eixo horizontal: vento cruzado), um trebuchet articulado de 225 m desvia cerca de 0,8 m por m/s de vento; o pino a 25 cm desloca a curva inteira ~1,6 m, e 1° de mira, ~3,9 m (225 m × sen 1°).</p>
-        <p><b>Dispersão.</b> Nenhum tiro sai igual: a soltura varia um pouco, o vento dá rajadas, o pino tem folga. O botão <b>Dispersão</b> repete o disparo 40 vezes com essas variações e desenha onde caem, com as elipses de 1σ e 2σ. Num espalhamento gaussiano no plano, elas contêm cerca de 39% e 86% dos tiros.</p>
-        <p><b>Flexão no braço.</b> Para quem constrói, a peça crítica costuma ser o braço. Corte o braço numa seção qualquer: o momento fletor ali é o momento, em relação ao corte, de tudo o que está do outro lado. Isso inclui as reações das juntas (calculadas pelo solver), o peso do próprio braço e a sua inércia (princípio de d'Alembert):</p>
+        <p data-t="tresd.11">A correção de verdade é a <b>mira</b>, girar a máquina inteira. No gráfico (eixo horizontal: vento cruzado), um trebuchet articulado de 225 m desvia cerca de 0,8 m por m/s de vento; o pino a 25 cm desloca a curva inteira ~1,6 m, e 1° de mira, ~3,9 m (225 m × sen 1°).</p>
+        <p data-t="tresd.12"><b>Dispersão.</b> Nenhum tiro sai igual: a soltura varia um pouco, o vento dá rajadas, o pino tem folga. O botão <b>Dispersão</b> repete o disparo 40 vezes com essas variações e desenha onde caem, com as elipses de 1σ e 2σ. Num espalhamento gaussiano no plano, elas contêm cerca de 39% e 86% dos tiros.</p>
+        <p data-t="tresd.13"><b>Flexão no braço.</b> Para quem constrói, a peça crítica costuma ser o braço. Corte o braço numa seção qualquer: o momento fletor ali é o momento, em relação ao corte, de tudo o que está do outro lado. Isso inclui as reações das juntas (calculadas pelo solver), o peso do próprio braço e a sua inércia (princípio de d'Alembert):</p>
         <div class="tex">M(x_s) = \sum_{x_j > x_s} (\mathbf p_j - \mathbf p_s)\times\mathbf F_j + \mu\!\int_{x_s}^{L/2}\!(x - x_s)\,\hat{\mathbf e}\times(\mathbf g - \mathbf a(x))\,dx.</div>
-        <p>O laboratório mostra o pico até a soltura e onde ele ocorre, quase sempre no eixo. Com o momento <span class="itex">M</span> e o módulo de resistência da seção (<span class="itex">W = b h^2/6</span> numa viga retangular), a tensão é <span class="itex">\sigma = M/W</span>.</p>
+        <p data-t="tresd.14">O laboratório mostra o pico até a soltura e onde ele ocorre, quase sempre no eixo. Com o momento <span class="itex">M</span> e o módulo de resistência da seção (<span class="itex">W = b h^2/6</span> numa viga retangular), a tensão é <span class="itex">\sigma = M/W</span>.</p>
       </div>
       <figure class="fig">
-        <div class="panel"><canvas id="drift" height="260" role="img" aria-label="Desvio lateral do contrapeso articulado em função do vento cruzado, sem correção, com pino fora do centro e com mira"></canvas>
-        <p class="out" id="drift-out" role="status">Calculando 27 tiros em 3D…</p></div>
-        <figcaption>Contrapeso articulado padrão, solver 3D. Positivo: vento e desvio para a direita de quem olha o alvo.</figcaption>
+        <div class="panel"><canvas id="drift" height="260" role="img" data-ta="tresd.15" aria-label="Desvio lateral do contrapeso articulado em função do vento cruzado, sem correção, com pino fora do centro e com mira"></canvas>
+        <p data-t="tresd.16" class="out" id="drift-out" role="status">Calculando 27 tiros em 3D…</p></div>
+        <figcaption data-t="tresd.17">Contrapeso articulado padrão, solver 3D. Positivo: vento e desvio para a direita de quem olha o alvo.</figcaption>
       </figure>
     </section>
 
-    <section class="sec" id="referencias">
-      <h2>Referências</h2>
-      <div class="full">
-        <p><b>Contra o que o simulador foi conferido.</b> No contrapeso articulado, contra a máquina instrumentada de Horsdal et al.: aceleração inicial do braço, ponto de soltura e alcance sem atrito dentro de ~2%, as três máquinas otimizadas da tabela 4 deles com alcance, energia e eficiência dentro de 1 a 2 pontos, e a perda por atrito dos mancais pela equação deles. No Fiffer, contra o simulador publicado pelos próprios inventores (soltura em 0,6780 s contra 0,6783 s). Com atrito e ar, o corpo rígido fica 13 a 18% acima dos tiros de campo de Horsdal, a mesma diferença que o artigo encontra no cálculo dele; nem a incerteza da inércia da viga nem um cavalete que cede a explicam.</p>
+    <section class="sec" id="ruptura">
+      <h2 data-t="ruptura.1">11. Quando a peça quebra</h2>
+      <div class="txt">
+        <p data-t="ruptura.2">Até aqui, toda peça aguentava. Na vida real, o braço é o primeiro a reclamar. O laboratório calcula o esforço em cada peça durante o tiro e compara com o que o material aguenta.</p>
+        <p data-t="ruptura.3">Numa barra, a força ao longo do eixo e o momento fletor somam-se numa tensão, <span class="itex">\sigma = |N|/A + |M|/W</span>. O <b>fator de segurança</b> é a resistência dividida por essa tensão: <span class="itex">\mathrm{FS} = f/\sigma</span>. Acima de 1, a peça aguenta; abaixo de 1, quebra.</p>
+        <p data-t="ruptura.4">Há dois critérios. <b>Ruptura</b> usa valores médios e responde "vai quebrar?". <b>Projeto</b> segue as normas NBR 7190 (madeira) e NBR 8800 (aço), com cargas multiplicadas por 1,4 e resistências reduzidas, e responde "é seguro construir?". Por isso uma peça pode passar no primeiro e falhar no segundo.</p>
+        <p data-t="ruptura.5">Uma barra comprida e fina apertada pelas pontas falha antes de esmagar: ela entorta de lado. É a <b>flambagem</b>, e a carga em que ela ocorre é <span class="itex">P_{cr} = \pi^2 E I / L^2</span>. Dobrar o comprimento livre divide essa carga por 4; por isso o pórtico tem travessas.</p>
+        <p data-t="ruptura.6"><b>E depois da quebra?</b> O tiro continua com os pedaços:</p>
         <ul>
-          <li>Horsdal, E., Johnsen, F. D., Rasmussen, J. <a href="https://arxiv.org/abs/2502.19442">"The swinging counterweight trebuchet. Experiments on inner movement and ranges"</a>, arXiv:2502.19442: a máquina instrumentada e os alcances de campo.</li>
-          <li>Horsdal, E. <a href="https://arxiv.org/abs/2303.01306">"The swinging counterweight trebuchet. On scaling and optimization"</a>, arXiv:2303.01306: leis de escala e as máquinas otimizadas.</li>
-          <li>Chevedden, P. E., Eigenbrod, L., Foley, V., Soedel, W. "The Trebuchet". <i>Scientific American</i>, julho de 1995.</li>
-          <li>Siano, D. B. <i>Trebuchet Mechanics</i>, 2001: modelo lagrangiano detalhado dos tipos clássicos.</li>
-          <li><a href="https://arxiv.org/html/2510.18789v1">"The swinging counterweight trebuchet"</a>, arXiv:2510.18789.</li>
-          <li><a href="https://en.wikipedia.org/wiki/Floating_arm_trebuchet">Floating arm trebuchet</a>, Wikipédia.</li>
+          <li data-t="ruptura.7">a barra vira duas no ponto da trinca, e cada metade segue com a posição, a velocidade e o giro que tinha;</li>
+          <li data-t="ruptura.8">a corda arrebentada deixa de puxar;</li>
+          <li data-t="ruptura.9">o pino quebrado solta as peças que unia.</li>
+        </ul>
+        <p data-t="ruptura.10">No instante da quebra, o movimento não dá salto: o que some são as forças internas. O alcance passa a ser o que a pedra fizer, às vezes para trás. O laboratório segue até 5 quebras por tiro.</p>
+        <p data-t="ruptura.11">Para reforçar, aumente a altura da seção antes da largura. Numa viga retangular, <span class="itex">W = b h^2/6</span>: o dobro da altura dá 4 vezes a resistência à flexão com o dobro da massa.</p>
+      </div>
+    </section>
+
+    <section class="sec" id="elementos">
+      <h2 data-t="elementos.1">12. Elementos finitos: olhar dentro da peça</h2>
+      <div class="txt">
+        <p data-t="elementos.2">A conta de viga vê a barra como uma linha com uma seção. Ela acerta longe dos detalhes, mas não enxerga o furo do eixo, que fica justamente onde o momento é maior.</p>
+        <p data-t="elementos.3">Perto de um furo, a tensão sobe: <span class="itex">\sigma_{max} = K_t\,\sigma</span>. Numa chapa larga puxada pelas pontas, com um furo redondo pequeno, <span class="itex">K_t = 3</span> (Kirsch, 1898). O material ao lado do furo trabalha três vezes mais que o resto.</p>
+        <p data-t="elementos.4">O botão <b>Analisar peça</b> divide a barra em centenas de blocos, cada um com 20 pontos. Cada bloco se comporta como uma pequena mola em 3D, e juntos eles formam um sistema de equações, <span class="itex">\mathbf K\,\mathbf u = \mathbf F</span>: a rigidez, os deslocamentos e as forças do pior instante do tiro. Dos deslocamentos sai a tensão em cada ponto.</p>
+        <p data-t="elementos.5">Falta juntar as seis componentes da tensão num só número. No metal, o critério é o de <b>von Mises</b>:</p>
+        <div class="tex">\begin{aligned}\sigma_{vM}^2 ={}&amp; \tfrac12\left[(\sigma_x-\sigma_y)^2+(\sigma_y-\sigma_z)^2+(\sigma_z-\sigma_x)^2\right]\\ &amp;+3\left(\tau_{xy}^2+\tau_{yz}^2+\tau_{zx}^2\right).\end{aligned}</div>
+        <p data-t="elementos.6">A madeira resiste muito mais ao longo das fibras que através delas. Para ela, o critério é o de <b>Tsai-Hill</b>, que compara cada direção com a sua própria resistência. Na forma plana:</p>
+        <div class="tex">\frac{1}{\mathrm{FS}^2} = \frac{\sigma_x^2}{X^2} - \frac{\sigma_x\sigma_y}{X^2} + \frac{\sigma_y^2}{Y^2} + \frac{\tau_{xy}^2}{S^2}.</div>
+        <p data-t="elementos.7"><b>Um exemplo.</b> No contrapeso fixo padrão, com braço de 6 × 16 cm em eucalipto citriodora e eixo de 10 cm, a conta de viga dá FS 3,0. Com o furo, a borda dele fica perto de 1,0. O braço que parecia folgado está no limite.</p>
+        <p data-t="elementos.8">O que esta análise não faz:</p>
+        <ul>
+          <li data-t="elementos.9">não considera a peça amassando ou trincando aos poucos: tudo é elástico;</li>
+          <li data-t="elementos.10">não calcula o contato entre peças: o eixo entra como uma pressão na parede do furo;</li>
+          <li data-t="elementos.11">analisa uma barra por vez, e na madeira a resistência através das fibras é estimada.</li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="sec" id="referencias">
+      <h2 data-t="referencias.1">Referências</h2>
+      <div class="full">
+        <p data-t="referencias.2"><b>Contra o que o simulador foi conferido.</b> No contrapeso articulado, contra a máquina instrumentada de Horsdal et al.: aceleração inicial do braço, ponto de soltura e alcance sem atrito dentro de ~2%, as três máquinas otimizadas da tabela 4 deles com alcance, energia e eficiência dentro de 1 a 2 pontos, e a perda por atrito dos mancais pela equação deles. No Fiffer, contra o simulador publicado pelos próprios inventores (soltura em 0,6780 s contra 0,6783 s). Com atrito e ar, o corpo rígido fica 13 a 18% acima dos tiros de campo de Horsdal, a mesma diferença que o artigo encontra no cálculo dele; nem a incerteza da inércia da viga nem um cavalete que cede a explicam.</p>
+        <ul>
+          <li data-t="referencias.3">Horsdal, E., Johnsen, F. D., Rasmussen, J. <a href="https://arxiv.org/abs/2502.19442">"The swinging counterweight trebuchet. Experiments on inner movement and ranges"</a>, arXiv:2502.19442: a máquina instrumentada e os alcances de campo.</li>
+          <li data-t="referencias.4">Horsdal, E. <a href="https://arxiv.org/abs/2303.01306">"The swinging counterweight trebuchet. On scaling and optimization"</a>, arXiv:2303.01306: leis de escala e as máquinas otimizadas.</li>
+          <li data-t="referencias.5">Chevedden, P. E., Eigenbrod, L., Foley, V., Soedel, W. "The Trebuchet". <i>Scientific American</i>, julho de 1995.</li>
+          <li data-t="referencias.6">Siano, D. B. <i>Trebuchet Mechanics</i>, 2001: modelo lagrangiano detalhado dos tipos clássicos.</li>
+          <li data-t="referencias.7"><a href="https://arxiv.org/html/2510.18789v1">"The swinging counterweight trebuchet"</a>, arXiv:2510.18789.</li>
+          <li data-t="referencias.8"><a href="https://en.wikipedia.org/wiki/Floating_arm_trebuchet">Floating arm trebuchet</a>, Wikipédia.</li>
         </ul>
       </div>
     </section>

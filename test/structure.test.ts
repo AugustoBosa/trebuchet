@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { BAR_MATS, barMat, section } from '../src/materials';
+import { BAR_MATS, barMat, section, type PartSpec } from '../src/materials';
 import { G, type Mechanism } from '../src/physics/model';
 import { simulate } from '../src/physics/solver';
-import { build, defaultsFor } from '../src/presets';
-import { assess, byPart, ropeBreaking, strength } from '../src/structure';
+import { sketchSpecs } from '../src/parts';
+import { build, defaultsFor, KINDS, type Kind } from '../src/presets';
+import { compile, toSketch } from '../src/sketch';
+import { assess, byPart, ropeBreaking, strength, stressOf } from '../src/structure';
 
+const KIND_LIST = Object.keys(KINDS) as Kind[];
 describe('seções', () => {
   it('retângulo, tubo retangular e tubo redondo contra contas à mão', () => {
     const r = section({ shape: 'rect', b: 0.06, h: 0.16 });
@@ -53,24 +56,48 @@ describe('verificação estrutural', () => {
 });
 
 describe('pórtico', () => {
-  // a 2 m, 100 kg rod balanced on its center: the frame carries m·g straight down, split over 2 A-frames × 2 legs
+  // a 2 m, 100 t rod balanced on its center (the frame's own weight is nothing next to it): the frame carries m·g straight down, split over 2 A-frames × 2 legs
   const m: Mechanism = {
     bodies: [
-      { name: 'barra', mass: 100, inertia: (100 * 4) / 12, pos: [0, 3], angle: 0, shape: { kind: 'rod', length: 2 } },
+      { name: 'barra', mass: 1e5, inertia: (1e5 * 4) / 12, pos: [0, 3], angle: 0, shape: { kind: 'rod', length: 2 } },
       { name: 'pedra', mass: 1, inertia: 1e-3, pos: [0, 100], angle: 0, shape: { kind: 'disk', radius: 0.05 } },
     ],
     joints: [{ kind: 'pin', a: 0, pa: [0, 0], b: 'ground', pb: [0, 3], friction: { mu: 0, radius: 0.02 } }],
     projectile: 1, sling: 0, axle: 0, releaseAngle: -Infinity, air: { density: 0, cd: 0 },
   };
-  it('cada perna comprime m·g·√1,25/4; flambagem pela carga de Euler', () => {
-    const r = simulate(m, { tMax: 0.003, loadEvery: 1 });
-    const frame = { mat: 'pinus-elliottii', shape: 'rect' as const, b: 0.05, h: 0.05 };
-    const a = assess(m, r, { frame }, 'rupture');
-    const comp = a.checks.find((c) => c.label === 'Pórtico: compressão (perna de trás)')!;
-    const N = (100 * G * Math.sqrt(1.25)) / 4, sec = section(frame), mat = BAR_MATS['pinus-elliottii'];
-    expect(comp.u).toBeCloseTo(N / sec.A / strength(mat, 'comp', 'rupture'), 6);
-    const buck = a.checks.find((c) => c.label === 'Pórtico: flambagem (perna de trás)')!;
-    expect(buck.u).toBeCloseTo(N / ((Math.PI ** 2 * mat.E * sec.Imin) / (3 * Math.sqrt(1.25)) ** 2), 6);
+  const r = simulate(m, { tMax: 0.003, loadEvery: 1 });
+  const base = { mat: 'pinus-elliottii', shape: 'rect' as const, b: 0.05, h: 0.05 };
+  const buck = (frame: PartSpec, part: string) => assess(m, r, { frame }, 'rupture').checks.find((c) => c.label === `Pórtico: flambagem (${part})`)!;
+  const Pcr = (L: number) => (Math.PI ** 2 * BAR_MATS['pinus-elliottii'].E * section(base).Imin) / L ** 2;
+
+  it('só com as pernas: a conta dos dois cavaletes, m·g·√1,25/4 em cada uma, contra a carga de Euler', () => {
+    const N = (1e5 * G * Math.sqrt(1.25)) / 4, L = 3 * Math.sqrt(1.25);
+    expect(buck({ ...base, off: ['tie', 'brace', 'base'] }, 'pernas').u / (N / Pcr(L))).toBeCloseTo(1, 2);
+  });
+  it('travessas e contraventos encurtam o trecho livre da perna e tracionam', () => {
+    const N = (1e5 * G * Math.sqrt(1.25)) / 4, L = 3 * Math.sqrt(1.25);
+    const u = buck(base, 'pernas').u;
+    expect(u).toBeLessThan((1.05 * N) / Pcr(0.55 * L)), expect(u).toBeGreaterThan((0.8 * N) / Pcr(0.55 * L));
+    expect(buck(base, 'travessas').u).toBeLessThan(0.1 * u);
+  });
+});
+
+describe('verificação de qualquer peça', () => {
+  it('toda barra, pino com raio e corda da máquina tem ao menos uma verificação, também no editor livre', () => {
+    for (const kind of KIND_LIST) {
+      const p = defaultsFor(kind), sk = toSketch(build(kind, p), { troughMu: p.troughMu }), m = compile(sk);
+      const r = simulate(m, { loadEvery: 20, afterRelease: 0, frameEvery: 1e9 });
+      const keys = new Set(assess(m, r, sketchSpecs(sk), 'rupture').checks.map((c) => c.key));
+      m.bodies.forEach((b, i) => b.shape.kind === 'rod' && expect(keys, `${kind} ${b.name}`).toContain(`b:${i}`));
+      m.joints.forEach((j, i) => j.kind === 'pin' && j.friction && expect(keys, `${kind} pino ${i}`).toContain(`j:${i}`));
+      expect(keys).toContain(`j:${m.sling}`);
+    }
+  });
+  it('mapa de tensões: o maior valor ao longo da peça é o da verificação', () => {
+    const m = build('hinged', defaultsFor('hinged')), r = simulate(m, { loadEvery: 2 });
+    const a = assess(m, r, {}, 'rupture'), arm = (m.joints[m.axle] as { a: number }).a;
+    const top = Math.max(...stressOf(m, r.loads!, {}).get(`b:${arm}`)!);
+    expect(top).toBeCloseTo(Math.max(...a.checks.filter((c) => c.id === 'arm').map((c) => c.u)), 9);
   });
 });
 
@@ -85,7 +112,16 @@ describe('torre da polia do MURLIN', () => {
     fino.forEach((c, k) => expect(c.u).toBeGreaterThan(grosso[k].u));
   });
 
-  it('sem seção informada não verifica (como o pórtico)', () => {
-    expect(assess(m, r, {}, 'rupture').checks.some((c) => c.id === 'tower')).toBe(false);
+  it('sem seção informada usa a que a ficha mostra (15 × 15 cm)', () => {
+    expect(assess(m, r, {}, 'rupture').checks.filter((c) => c.id === 'tower')).toEqual(assess(m, r, { tower: { shape: 'rect', b: 0.15, h: 0.15 } }, 'rupture').checks.filter((c) => c.id === 'tower'));
+  });
+});
+
+describe('haste do contrapeso', () => {
+  it('copiada para o editor livre dá o mesmo FS da máquina pronta', () => {
+    const p = defaultsFor('hinged'), m = build('hinged', p), sk = toSketch(m, p), c = compile(sk);
+    const worst = (a: ReturnType<typeof assess>, id: string) => Math.max(...a.checks.filter((x) => x.id === id).map((x) => x.u));
+    const own = worst(assess(m, simulate(m, { loadEvery: 2 }), {}, 'rupture'), 'hanger'), i = c.bodies.findIndex((b) => b.name === 'haste');
+    expect(worst(assess(c, simulate(c, { loadEvery: 2 }), sketchSpecs(sk), 'rupture'), `b:${i}`) / own).toBeCloseTo(1, 1);
   });
 });

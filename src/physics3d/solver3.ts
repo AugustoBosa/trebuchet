@@ -1,3 +1,5 @@
+import { maiuscula, tr } from '../i18n';
+import { bodyName } from '../labels';
 import { G } from '../physics/model';
 import { bounceRow, reboundOpen, solve } from '../physics/solver';
 import { fly3 } from './ballistics3';
@@ -152,6 +154,7 @@ export function accelerations3(m: Mechanism3, s: State3, active: boolean[], prev
     const P = point3(s, pl.body, pl.local);
     if (P.p[1] > pl.untilY) addForce(F, pl.body, P.r, [0, -pl.force, 0]);
   }
+  for (const l of m.loads ?? []) addForce(F, l.body, point3(s, l.body, l.local).r, l.F);
   for (const sp of m.springs ?? []) {
     const P = point3(s, sp.body, sp.local);
     const d: V3 = [sp.anchor[0] - P.p[0], sp.anchor[1] - P.p[1], sp.anchor[2] - P.p[2]];
@@ -244,7 +247,7 @@ const springPE = (m: Mechanism3, s: State3) =>
     const P = point3(s, sp.body, sp.local).p;
     const ext = Math.max(0, Math.hypot(sp.anchor[0] - P[0], sp.anchor[1] - P[1], sp.anchor[2] - P[2]) - sp.rest);
     return e + 0.5 * sp.k * ext * ext;
-  }, 0);
+  }, 0) - (m.loads ?? []).reduce((e, l) => e + dot(l.F, point3(s, l.body, l.local).p), 0);
 
 export function energy3(m: Mechanism3, s: State3) {
   let pe = springPE(m, s);
@@ -299,6 +302,7 @@ export function simulate3(m: Mechanism3, opts: { dt?: number; tMax?: number; fra
   const y0p = s.q[7 * P + 1];
   const cw = m.counterweight;
   const y0cw = cw === undefined ? 0 : s.q[7 * cw + 1];
+  const y0w = (m.weights ?? []).map((i) => s.q[7 * i + 1]);
   const y0pulls = (m.pulls ?? []).map((pl) => point3(s, pl.body, pl.local).p[1]);
   const res: Result3 = { frames, flight: [], range: 0, lateral: 0, efficiency: 0, inputEnergy: 0, peakForce, dissipated: 0 };
   const arm = (m.joints[m.axle] as { a?: number } | undefined)?.a; // the axle's body is the throwing arm
@@ -363,7 +367,7 @@ export function simulate3(m: Mechanism3, opts: { dt?: number; tMax?: number; fra
       s = impulse(m, impulse(m, s, active, 'positions'), active, 'velocities');
       if (partial) s = rk4(m, s, active, prev, (1 - uHit) * dt);
     }
-    if (!s.q.every(Number.isFinite)) return { ...res, error: 'Simulação divergiu (geometria impossível?)' };
+    if (!s.q.every(Number.isFinite)) return { ...res, error: tr('Simulação divergiu (geometria impossível?)', 'The simulation diverged (impossible geometry?)') };
 
     if (!res.release) {
       const hitB = m.bodies.findIndex((b, i) => {
@@ -372,11 +376,11 @@ export function simulate3(m: Mechanism3, opts: { dt?: number; tMax?: number; fra
         const L = b.shape.length / 2;
         return Math.min(point3(s, i, [-L, 0, 0]).p[1], point3(s, i, [L, 0, 0]).p[1]) < -GROUND_TOL;
       });
-      if (hitB >= 0) return { ...res, error: `${m.bodies[hitB].name[0].toUpperCase()}${m.bodies[hitB].name.slice(1)} bate no chão antes da liberação: reduza a haste/braço ou suba o eixo` };
+      if (hitB >= 0) return { ...res, error: tr('{peca} bate no chão antes da liberação: reduza a haste/braço ou suba o eixo', '{peca} hits the ground before release: shorten the hanger/arm or raise the axle', { peca: maiuscula(bodyName(m.bodies[hitB].name)) }) };
     }
     const pShape = m.bodies[P].shape;
     if (!res.release && s.q[7 * P + 1] < 0.5 * (pShape.kind === 'disk' ? pShape.radius : 0))
-      return { ...res, error: 'O projétil bateu no chão antes de ser liberado (funda longa demais ou ângulo inalcançável)' };
+      return { ...res, error: tr('O projétil bateu no chão antes de ser liberado (funda longa demais ou ângulo inalcançável)', 'The projectile hit the ground before release (sling too long or unreachable angle)') };
     // release: elevation of the velocity (above the horizontal plane) sweeping down through releaseAngle
     const [vx, vy, vz] = [s.v[6 * P], s.v[6 * P + 1], s.v[6 * P + 2]];
     const angle = vx > 0 ? Math.atan2(vy, Math.hypot(vx, vz)) : -Infinity;
@@ -395,7 +399,7 @@ export function simulate3(m: Mechanism3, opts: { dt?: number; tMax?: number; fra
       const mp = m.bodies[P].mass - (m.pouch ?? 0);
       const eProj = 0.5 * mp * speed * speed + mp * G * (p[1] - y0p);
       const work = (m.pulls ?? []).reduce((w, pl, k) => w + pl.force * (y0pulls[k] - Math.max(pl.untilY, point3(sr, pl.body, pl.local).p[1])), 0);
-      res.inputEnergy = work + (cw === undefined ? 0 : m.bodies[cw].mass * G * (y0cw - sr.q[7 * cw + 1])) + springPE(m, initialState3(m)) - springPE(m, sr);
+      res.inputEnergy = work + (cw === undefined ? 0 : m.bodies[cw].mass * G * (y0cw - sr.q[7 * cw + 1])) + (m.weights ?? []).reduce((w, i, k) => w + m.bodies[i].mass * G * Math.max(0, y0w[k] - sr.q[7 * i + 1]), 0) + springPE(m, initialState3(m)) - springPE(m, sr);
       res.efficiency = eProj / res.inputEnergy;
       const e = energy3(m, sr);
       res.dissipated = e0.ke + e0.pe + work - e.ke - e.pe;
@@ -407,6 +411,6 @@ export function simulate3(m: Mechanism3, opts: { dt?: number; tMax?: number; fra
       if (afterRelease <= 0) break;
     }
   }
-  if (!res.release) res.error = 'Projétil não foi liberado — ajuste o ângulo de liberação ou a geometria';
+  if (!res.release) res.error = tr('Projétil não foi liberado — ajuste o ângulo de liberação ou a geometria', 'The projectile was not released: adjust the release angle or the geometry');
   return res;
 }

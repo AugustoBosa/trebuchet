@@ -1,8 +1,11 @@
 import { css, fitCanvas, FONT } from './charts';
+import { axleEnds, frameMembers } from './frame';
 import { br } from './labels';
+import type { PartSpec } from './materials';
 import { camRope } from './physics/constraints';
 import type { Mechanism, Vec } from './physics/model';
 import type { Result } from './physics/solver';
+import { CUBE, cwLook, lookOf, type Finish, type Look, type SpecOf, heat } from './solids';
 
 export interface Bounds {
   x0: number;
@@ -46,16 +49,100 @@ export function painter(g: CanvasRenderingContext2D, v: View) {
   };
 }
 
+// --- parts at their real thickness, hatched by material like a section on a drawing sheet
+const FILL: Record<Finish, string> = { wood: '#cfa06a', steel: '#a3abb3', alu: '#d3d8dc', stone: '#b5b1a6', rope: '#d8c9a4', cable: '#9aa0a6' };
+const EDGE = '#33291f'; // hatch lines: dark on every fill, in both themes
+function outlined(g: CanvasRenderingContext2D, pts: Vec[], look: Look, edge: string, width: number) {
+  const trace = () => (g.beginPath(), pts.forEach((p, i) => (i ? g.lineTo(...p) : g.moveTo(...p))), g.closePath());
+  g.save();
+  g.lineCap = 'butt';
+  trace();
+  g.fillStyle = FILL[look.finish];
+  g.fill();
+  const [a, b, , d] = pts, L = Math.hypot(b[0] - a[0], b[1] - a[1]), T = Math.hypot(d[0] - a[0], d[1] - a[1]);
+  if (T >= 6 && L > 0) {
+    g.clip();
+    g.strokeStyle = EDGE;
+    g.globalAlpha = 0.4;
+    g.lineWidth = 0.7;
+    const at = (u: number, v: number): Vec => [a[0] + ((b[0] - a[0]) * u) / L + ((d[0] - a[0]) * v) / T, a[1] + ((b[1] - a[1]) * u) / L + ((d[1] - a[1]) * v) / T];
+    g.beginPath();
+    if (look.finish === 'wood') for (let v = 3; v < T; v += 3.5) g.moveTo(...at(0, v)), g.lineTo(...at(L, v)); // grain
+    else if (look.finish === 'stone') for (let v = 4, k = 0; v < T; v += 6, k++) for (let u = 4 + (k % 2) * 4; u < L; u += 8) g.moveTo(...at(u, v)), g.lineTo(...at(u + 1.5, v + 1.5)); // specks
+    else for (let u = -T; u < L; u += look.finish === 'alu' ? 9 : 6) g.moveTo(...at(u, 0)), g.lineTo(...at(u + T, T)); // 45°
+    g.stroke();
+    const wall = (look.sec.shape === 'rtube' || look.sec.shape === 'ctube') && ((look.sec.t ?? 0.002) / (look.sec.shape === 'ctube' ? look.sec.d! : look.sec.h!)) * T;
+    if (wall && wall >= 1.5) { // a tube's inner faces: hidden lines
+      g.globalAlpha = 0.9;
+      g.setLineDash([5, 3]);
+      g.beginPath();
+      for (const v of [wall, T - wall]) g.moveTo(...at(0, v)), g.lineTo(...at(L, v));
+      g.stroke();
+    }
+  }
+  g.restore();
+  trace();
+  g.strokeStyle = edge;
+  g.lineWidth = width;
+  g.lineJoin = 'miter';
+  g.stroke();
+}
+// a bar between two world points; never thinner than 3 px
+export function drawBar(g: CanvasRenderingContext2D, v: View, a: Vec, b: Vec, look: Look, edge: string, width = 1, u?: number[]) {
+  const A = v.P(a), B = v.P(b), L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+  if (L < 1e-6) return;
+  const depth = look.sec.shape === 'round' || look.sec.shape === 'ctube' ? look.sec.d : look.sec.h;
+  const k = Math.max(3, (depth ?? 0.05) * v.s) / 2 / L, n: Vec = [-(B[1] - A[1]) * k, (B[0] - A[0]) * k];
+  outlined(g, [[A[0] - n[0], A[1] - n[1]], [B[0] - n[0], B[1] - n[1]], [B[0] + n[0], B[1] + n[1]], [A[0] + n[0], A[1] + n[1]]], look, edge, width);
+  if (!u?.length) return;
+  // utilization along it (from a to b)
+  const fill = g.createLinearGradient(A[0], A[1], B[0], B[1]);
+  u.forEach((x, i) => fill.addColorStop(u.length > 1 ? i / (u.length - 1) : 0, heat(x)));
+  g.fillStyle = fill;
+  g.strokeStyle = edge;
+  g.lineWidth = width;
+  g.beginPath(); g.moveTo(A[0] - n[0], A[1] - n[1]); g.lineTo(B[0] - n[0], B[1] - n[1]); g.lineTo(B[0] + n[0], B[1] + n[1]); g.lineTo(A[0] + n[0], A[1] + n[1]); g.closePath(); g.fill(); g.stroke();
+}
+// a counterweight: a square turned with its body, as big as the real cube
+export function drawBox(g: CanvasRenderingContext2D, v: View, c: Vec, angle: number, mass: number, rad: number, edge: string, width = 1) {
+  const s = (CUBE * rad) / 2, ca = Math.cos(angle), sa = Math.sin(angle);
+  outlined(g, ([[-s, s], [s, s], [s, -s], [-s, -s]] as Vec[]).map(([x, y]) => v.P([c[0] + ca * x - sa * y, c[1] + sa * x + ca * y])), cwLook(mass, rad), edge, width);
+}
+// an applied load: an arrow of fixed length whose head touches the point it pushes
+export const ARROW = 46; // px
+export function drawArrow(g: CanvasRenderingContext2D, v: View, p: Vec, F: Vec, color: string, width = 2) {
+  const [x, y] = v.P(p), n = Math.hypot(...F) || 1, u: Vec = [F[0] / n, -F[1] / n];
+  g.strokeStyle = g.fillStyle = color;
+  g.lineWidth = width;
+  g.beginPath(); g.moveTo(x - ARROW * u[0], y - ARROW * u[1]); g.lineTo(x - 9 * u[0], y - 9 * u[1]); g.stroke();
+  g.beginPath(); g.moveTo(x, y); g.lineTo(x - 11 * u[0] - 5 * u[1], y - 11 * u[1] + 5 * u[0]); g.lineTo(x - 11 * u[0] + 5 * u[1], y - 11 * u[1] - 5 * u[0]); g.closePath(); g.fill();
+}
+// the ground: its line, and short strokes below it
+export function drawGround(g: CanvasRenderingContext2D, v: View, w: number, color: string) {
+  const y = v.P([0, 0])[1], off = ((v.P([0, 0])[0] % 12) + 12) % 12; // strokes stay with the ground when it is dragged
+  g.save();
+  g.strokeStyle = color;
+  g.lineWidth = 2;
+  g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke();
+  g.lineWidth = 1;
+  g.globalAlpha = 0.6;
+  g.beginPath();
+  for (let x = off; x < w + 12; x += 12) g.moveTo(x, y + 1), g.lineTo(x - 8, y + 9);
+  g.stroke();
+  g.restore();
+}
+
 export function flightPos(r: Result, t: number): Vec {
   return r.flight[Math.min(r.flight.length - 1, Math.round((t - r.release!.t) / 1e-3))];
 }
 
 // hl: keys of the selected part (b:i body, j:i joint, s:i spring, p:i crew pull), drawn in the accent color;
 // broken: the part that failed (red, with a ring where a bar cracked: body + local x)
-export function drawMachine(c: HTMLCanvasElement, m: Mechanism, r: Result, t: number, b: Bounds, hl?: Set<string>, broken?: { keys: Set<string>; body?: number; x?: number }): View {
+export function drawMachine(c: HTMLCanvasElement, m: Mechanism, r: Result, t: number, b: Bounds, hl?: Set<string>, broken?: { keys: Set<string>; body?: number; x?: number }, specs?: SpecOf, hide?: Set<string>, stress?: Map<string, number[]>): View {
   const { g, w, h } = fitCanvas(c);
   const v = view(w, h, b);
   const { line, disk } = painter(g, v);
+  const look = lookOf(m, specs);
   const ink = css('--ink');
   const accent = css('--accent');
   const muted = css('--muted');
@@ -64,27 +151,26 @@ export function drawMachine(c: HTMLCanvasElement, m: Mechanism, r: Result, t: nu
   const bad = (k: string) => !!broken?.keys.has(k);
   const on = (k: string) => !!hl?.has(k) || bad(k);
   const tint = (k: string, base: string) => (bad(k) ? danger : on(k) ? accent : base);
+  const cord = (k: string, base: string) => (stress?.has(k) && !on(k) ? heat(stress.get(k)![0]) : tint(k, base)); // ropes have no inside: the line itself
   const wide = (k: string, w: number) => (on(k) ? w + 2 : w);
   g.clearRect(0, 0, w, h);
   g.lineCap = 'round';
 
-  line([b.x0 - span, 0], [b.x1 + span, 0], muted, 2);
+  drawGround(g, v, w, muted);
   const dtF = r.frames.length > 1 ? r.frames[1].t - r.frames[0].t : 1;
   const f = r.frames[Math.min(r.frames.length - 1, Math.round(t / dtF))];
   m.joints.forEach((j, ji) => {
-    const k = `j:${ji}`;
+    const k = `j:${ji}`, fk = `f:${ji}`;
+    if (j.kind === 'pin' && j.b === 'ground' && !hide?.has(fk)) for (const [a, b, i] of frameLines(j.pb, specs?.(k, 'frame'), ji === m.axle)) drawBar(g, v, a, b, look(k, 'frame'), tint(fk, ink), wide(fk, 1), stress?.get(`${fk}:${i}`));
+    if (hide?.has(k) || (j.kind === 'floor' && j.debris)) return;
     const mu = tint(k, muted);
-    if (j.kind === 'pin' && j.b === 'ground') {
-      // A-frame under a fixed axle
-      line([j.pb[0] - j.pb[1] * 0.5, 0], j.pb, mu, wide(k, 4));
-      line([j.pb[0] + j.pb[1] * 0.5, 0], j.pb, mu, wide(k, 4));
-    } else if (j.kind === 'slider') {
+    if (j.kind === 'slider') {
       const kk = span / Math.hypot(...j.dir);
       line([j.origin[0] - kk * j.dir[0], Math.max(0, j.origin[1] - kk * j.dir[1])], [j.origin[0] + kk * j.dir[0], j.origin[1] + kk * j.dir[1]], mu, wide(k, 3), [8, 6]);
     } else if ((j.kind === 'pin' || j.kind === 'weld') && j.b !== 'ground' && m.bodies[j.a].shape.kind === 'disk' && (j.pa[0] || j.pa[1])) {
-      line(world(f.q, j.a, [0, 0]), world(f.q, j.b, j.pb), tint(k, ink), wide(k, 3)); // hanger of a hinged counterweight
+      drawBar(g, v, world(f.q, j.a, [0, 0]), j.gone ? world(f.q, j.a, j.pa) : world(f.q, j.b, j.pb), look(k), tint(k, ink), wide(k, 1), stress?.get(k)); // hanger of a hinged counterweight
     } else if (j.kind === 'roller') {
-      line([j.at[0], 0], j.at, mu, wide(k, 3));
+      drawBar(g, v, [j.at[0], 0], j.at, look(k, 'frame'), tint(k, ink), wide(k, 1));
       disk(j.at, 0.06 * span / 10, mu);
     } else if (j.kind === 'floor' && m.bodies[j.a].shape.kind === 'rod') {
       line([b.x0 - span, j.y], [b.x1 + span, j.y], mu, wide(k, 3), [8, 6]); // track the wheels land on
@@ -102,35 +188,51 @@ export function drawMachine(c: HTMLCanvasElement, m: Mechanism, r: Result, t: nu
       if (j.over) {
         const pr = (j.over[0] - cw[0]) / 2; // pulley spans the two rope sides
         const c: Vec = [cw[0] + pr, j.over[1]];
-        line([0.5 * (c[0] + j.over[0]), 0], c, mu, wide(k, 3)); // post
+        drawBar(g, v, [0.5 * (c[0] + j.over[0]), 0], c, look(k, 'tower'), tint(k, ink), wide(k, 1), stress?.get(`t:${ji}`)); // post
         g.beginPath(); g.arc(...v.P(c), Math.abs(pr) * v.s, Math.PI, 0); g.stroke();
-        line(side, j.over, tint(k, ink), wide(k, 1.5));
-        line([cw[0], j.over[1]], cw, tint(k, ink), wide(k, 1.5));
-      } else line(side, cw, tint(k, ink), wide(k, 1.5));
+        if (j.gone) return;
+        line(side, j.over, cord(k, ink), wide(k, 1.5));
+        line([cw[0], j.over[1]], cw, cord(k, ink), wide(k, 1.5));
+      } else if (!j.gone) line(side, cw, cord(k, ink), wide(k, 1.5));
     } else if (j.kind === 'rope' && j !== m.joints[m.sling]) {
-      line(world(f.q, j.a, j.pa), j.b === 'ground' ? j.pb : world(f.q, j.b, j.pb), mu, wide(k, 1.5));
+      if (!j.gone) line(world(f.q, j.a, j.pa), j.b === 'ground' ? j.pb : world(f.q, j.b, j.pb), cord(k, muted), wide(k, 1.5));
     }
   });
-  (m.springs ?? []).forEach((sp, i) => line(world(f.q, sp.body, sp.local), sp.anchor, accent, wide(`s:${i}`, 2.5), [2, 3])); // spring
+  (m.springs ?? []).forEach((sp, i) => hide?.has(`s:${i}`) || line(world(f.q, sp.body, sp.local), sp.anchor, accent, wide(`s:${i}`, 2.5), [2, 3])); // spring
   (m.pulls ?? []).forEach((pl, i) => {
+    if (hide?.has(`p:${i}`)) return;
     const a = world(f.q, pl.body, pl.local);
     line(a, [a[0], 0], accent, wide(`p:${i}`, 1.5), [3, 4]); // crew rope
   });
+  (m.loads ?? []).forEach((l, i) => hide?.has(`l:${i}`) || drawArrow(g, v, world(f.q, l.body, l.local), l.F, tint(`l:${i}`, accent), wide(`l:${i}`, 2)));
   m.bodies.forEach((bd, i) => {
-    if (bd.shape.kind === 'rod') line(world(f.q, i, [-bd.shape.length / 2, 0]), world(f.q, i, [bd.shape.length / 2, 0]), tint(`b:${i}`, ink), wide(`b:${i}`, 6));
+    const k = `b:${i}`;
+    if (bd.shape.kind === 'rod' && !hide?.has(k)) drawBar(g, v, world(f.q, i, [-bd.shape.length / 2, 0]), world(f.q, i, [bd.shape.length / 2, 0]), look(k), tint(k, ink), wide(k, 1), stress?.get(k));
+  });
+  // axles and pins, at their real size
+  m.joints.forEach((j, ji) => {
+    if (j.kind !== 'pin' || hide?.has(`j:${ji}`) || (j.gone && j.b !== 'ground')) return;
+    const k = `j:${ji}`, p = j.b === 'ground' ? j.pb : world(f.q, j.b, j.pb), rad = Math.max(2.5, (j.friction?.radius ?? (j.b === 'ground' ? 0.05 : 0)) * v.s);
+    g.fillStyle = stress?.has(k) ? heat(stress.get(k)![0]) : FILL.steel;
+    g.strokeStyle = tint(k, ink);
+    g.lineWidth = wide(k, 1);
+    g.beginPath(); g.arc(...v.P(p), rad, 0, 2 * Math.PI); g.fill(); g.stroke();
   });
   const sling = m.joints[m.sling];
   const released = r.release && t >= r.release.t;
   const proj: Vec = released ? flightPos(r, t) : [f.q[3 * m.projectile], f.q[3 * m.projectile + 1]];
-  if (sling.kind === 'rope' && !released) {
+  if (sling.kind === 'rope' && !sling.gone && !released && !hide?.has(`j:${m.sling}`)) {
     const other = sling.a === m.projectile ? { b: sling.b, p: sling.pb } : { b: sling.a as number | 'ground', p: sling.pa };
-    line(other.b === 'ground' ? other.p : world(f.q, other.b, other.p), proj, tint(`j:${m.sling}`, accent), wide(`j:${m.sling}`, 2));
+    line(other.b === 'ground' ? other.p : world(f.q, other.b, other.p), proj, cord(`j:${m.sling}`, accent), wide(`j:${m.sling}`, 2));
   }
   m.bodies.forEach((bd, i) => {
-    if (bd.shape.kind === 'disk' && i !== m.projectile) disk(world(f.q, i, [0, 0]), bd.shape.radius, tint(`b:${i}`, ink));
+    if (bd.shape.kind !== 'disk' || i === m.projectile || hide?.has(`b:${i}`)) return;
+    const k = `b:${i}`, c = world(f.q, i, [0, 0]);
+    if (i === m.counterweight) drawBox(g, v, c, f.q[3 * i + 2], bd.mass, bd.shape.radius, tint(k, ink), wide(k, 1));
+    else disk(c, bd.shape.radius, tint(k, ink));
   });
   const ps = m.bodies[m.projectile].shape;
-  disk(proj, ps.kind === 'disk' ? ps.radius : 0.1, accent);
+  if (!hide?.has(`b:${m.projectile}`)) disk(proj, ps.kind === 'disk' ? ps.radius : 0.1, accent);
   if (on(`b:${m.projectile}`)) ring(proj, ps.kind === 'disk' ? ps.radius : 0.1);
   if (broken?.body !== undefined) ring(world(f.q, broken.body, [broken.x ?? 0, 0]), 0, danger);
   return v;
@@ -156,6 +258,10 @@ function jointPoint(m: Mechanism, q: Float64Array, j: Mechanism['joints'][number
   return world(q, j.a, j.pa);
 }
 
+// the frame seen from the side: legs, ties and base (the braces hide behind the legs)
+const frameLines = (top: Vec, s: PartSpec | undefined, full: boolean): [Vec, Vec, number][] =>
+  frameMembers(axleEnds(top[0], top[1], s), s, full).flatMap((x, i) => (x.a[2] > 0 && x.role !== 'brace' && x.role !== 'cross' ? [[[x.a[0], x.a[1]], [x.b[0], x.b[1]], i]] : []));
+
 export const segDist = (p: Vec, a: Vec, b: Vec) => {
   const ab: Vec = [b[0] - a[0], b[1] - a[1]];
   const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / (ab[0] ** 2 + ab[1] ** 2 || 1)));
@@ -164,9 +270,9 @@ export const segDist = (p: Vec, a: Vec, b: Vec) => {
 
 // The part under a click (world point p, tolerance tol in m) at pose q: b:i, j:i, s:i or p:i, or undefined.
 // Joints and ropes win a near-tie against the bodies they sit on, so a pin on an arm can be picked.
-export function partAt(m: Mechanism, q: Float64Array, p: Vec, tol: number, b: Bounds): string | undefined {
+export function partAt(m: Mechanism, q: Float64Array, p: Vec, tol: number, b: Bounds, specs?: SpecOf, hide?: Set<string>): string | undefined {
   let best: string | undefined, bestD = Infinity;
-  const consider = (key: string, d: number, bonus = 0) => d <= tol && d - bonus < bestD && ((bestD = d - bonus), (best = key));
+  const consider = (key: string, d: number, bonus = 0) => d <= tol && !hide?.has(key) && d - bonus < bestD && ((bestD = d - bonus), (best = key));
   const span = b.x1 - b.x0;
   m.bodies.forEach((bd, i) => {
     const s = bd.shape;
@@ -179,8 +285,10 @@ export function partAt(m: Mechanism, q: Float64Array, p: Vec, tol: number, b: Bo
   const jb = 0.5 * tol;
   m.joints.forEach((j, ji) => {
     const k = `j:${ji}`;
+    if ((j.gone && j.kind !== 'pin') || (j.kind === 'floor' && j.debris)) return;
     if (j.kind === 'pin' && j.b === 'ground') {
-      consider(k, Math.min(segDist(p, [j.pb[0] - j.pb[1] * 0.5, 0], j.pb), segDist(p, [j.pb[0] + j.pb[1] * 0.5, 0], j.pb)), jb);
+      consider(k, Math.max(0, Math.hypot(p[0] - j.pb[0], p[1] - j.pb[1]) - (j.friction?.radius ?? 0.05)), jb);
+      for (const [a, c] of frameLines(j.pb, specs?.(k, 'frame'), ji === m.axle)) consider(`f:${ji}`, segDist(p, a, c));
     } else if (j.kind === 'slider') {
       const kk = span / Math.hypot(...j.dir);
       consider(k, segDist(p, [j.origin[0] - kk * j.dir[0], Math.max(0, j.origin[1] - kk * j.dir[1])], [j.origin[0] + kk * j.dir[0], j.origin[1] + kk * j.dir[1]]));
@@ -205,6 +313,10 @@ export function partAt(m: Mechanism, q: Float64Array, p: Vec, tol: number, b: Bo
     }
   });
   (m.springs ?? []).forEach((sp, i) => consider(`s:${i}`, segDist(p, world(q, sp.body, sp.local), sp.anchor), jb));
+  (m.loads ?? []).forEach((l, i) => {
+    const a = world(q, l.body, l.local), n = (6 * tol) / (Math.hypot(...l.F) || 1); // ≈ the arrow's length on screen
+    consider(`l:${i}`, segDist(p, a, [a[0] - n * l.F[0], a[1] - n * l.F[1]]), jb);
+  });
   (m.pulls ?? []).forEach((pl, i) => {
     const a = world(q, pl.body, pl.local);
     consider(`p:${i}`, segDist(p, a, [a[0], 0]), jb);
@@ -214,6 +326,7 @@ export function partAt(m: Mechanism, q: Float64Array, p: Vec, tol: number, b: Bo
 
 
 export function drawFlight(c: HTMLCanvasElement, r: Result, t: number, xMin: number) {
+  if (!c.clientWidth) return; // in a closed panel
   const { g, w, h } = fitCanvas(c);
   g.clearRect(0, 0, w, h);
   if (!r.release) return;
@@ -235,5 +348,6 @@ export function drawFlight(c: HTMLCanvasElement, r: Result, t: number, xMin: num
   g.beginPath(); g.arc(...P(pos), 4, 0, 2 * Math.PI); g.fill();
   g.fillStyle = css('--ink');
   g.font = '600 12px ' + FONT;
-  g.fillText(`${br(r.range, 1)} m`, P([r.range, 0])[0] - 20, P([0, 0])[1] - 6);
+  const label = `${br(r.range, 1)} m`;
+  g.fillText(label, Math.min(P([r.range, 0])[0] - 20, w - g.measureText(label).width - 2), P([0, 0])[1] + 16);
 }

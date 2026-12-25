@@ -1,19 +1,30 @@
+import { tr } from './i18n';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TransformControls } from 'three/addons/controls/TransformControls.js';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { Line2 } from 'three/addons/lines/Line2.js';
+import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
+import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { css, cssHeight } from './charts';
+import { barGeometry, surface } from './materials3d';
+import { CUBE, cwLook, lookOf, massLook, ropeLook, squareOf, type Look, type SpecOf, heat } from './solids';
+import { createCube, createStage, type Style3 } from './stage3d';
+import { barMat, hasSection } from './materials';
 import { camRope } from './physics/constraints';
 import { twist } from './physics3d/constraints3';
 import { add, rotate, type BodyRef, type Mechanism3, type V3 } from './physics3d/model3';
+import { frameMembers, gapOf } from './frame';
 import type { Result3 } from './physics3d/solver3';
 import type { Scatter } from './physics3d/dispersion';
 import type { Sketch } from './sketch';
 import type { Bounds } from './render';
 
-const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
+const DIR = new THREE.Vector3(-0.39, 0.19, 0.9); // where the default view looks from
+const home = (box: THREE.Box3) => DIR.clone().multiplyScalar(1.6 * box.getSize(new THREE.Vector3()).length() || 10); // far enough to see the whole machine
+const FOV = 40, HALF = Math.tan((FOV * Math.PI) / 360);
 const world = (q: Float64Array, b: BodyRef, local: V3): V3 => (b === 'ground' ? local : add([q[7 * b], q[7 * b + 1], q[7 * b + 2]], rotate(q, 7 * b + 3, local)));
 // a draggable point of the design; axes = which world axes the gizmo offers ('xy', 'z', 'xyz')
 export interface Handle3 { p: V3; axes: string; label: string }
@@ -26,26 +37,55 @@ export function createView3d(canvas: HTMLCanvasElement) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(window.devicePixelRatio || 1);
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(40, 1, 0.05, 5000);
+  const persp = new THREE.PerspectiveCamera(FOV, 1, 0.05, 5000), ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, -5000, 5000);
+  let camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = persp;
   const controls = new OrbitControls(camera, canvas);
-  const render = () => renderer.render(scene, camera);
+  const stage = createStage(renderer, scene), cube = createCube();
+  let style: Style3 = 'real';
+  const roomy = () => cssHeight(canvas) > 300; // on a phone the cube would cover the machine: the Display menu has the same views
+  const render = () => {
+    const w = canvas.clientWidth;
+    if (!w) return;
+    stage.look(style, span0 || 10, camera === ortho);
+    renderer.render(scene, camera);
+    if (roomy()) cube.render(renderer, camera, w);
+  };
   controls.addEventListener('change', render);
-  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-  sun.position.set(-2, 4, 3);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x777766, 1.8), sun);
+  // parallel projection: the frustum is as tall as the perspective view is at the target, so switching keeps the size
+  function lens() {
+    const a = canvas.clientWidth / Math.max(1, cssHeight(canvas));
+    persp.aspect = a;
+    const hh = ortho.userData.half ?? 5;
+    ortho.top = hh; ortho.bottom = -hh; ortho.right = hh * a; ortho.left = -hh * a;
+    persp.updateProjectionMatrix(); ortho.updateProjectionMatrix();
+  }
+  const place = (target: THREE.Vector3, off: THREE.Vector3) => {
+    controls.target.copy(target);
+    camera.position.copy(target).add(off);
+    ortho.userData.half = off.length() * HALF;
+    ortho.zoom = 1;
+    lens();
+    controls.update();
+  };
 
-  const solid = { ink: new THREE.MeshStandardMaterial({ roughness: 0.8 }), muted: new THREE.MeshStandardMaterial({ roughness: 0.9 }), accent: new THREE.MeshStandardMaterial({ roughness: 0.5 }) };
+  const leather = new THREE.MeshStandardMaterial({ color: '#6b4426', roughness: 0.9, side: THREE.DoubleSide });
   const wire = { ink: new THREE.LineBasicMaterial(), muted: new THREE.LineBasicMaterial(), accent: new THREE.LineBasicMaterial() };
+  const techMat = new THREE.MeshBasicMaterial(), techRope = new THREE.MeshBasicMaterial(), edgeMat = new THREE.LineBasicMaterial(); // Technical style: flat parts with their edges
+  const capMat = new THREE.MeshBasicMaterial({ side: THREE.BackSide }); // through a cut you see the inside of a part's far wall: flat paint there looks solid
+  const trailMat = new LineMaterial({ linewidth: 3 });
+  const plane = new THREE.Plane();
+  let section: { axis: 'x' | 'y' | 'z'; at: number } | undefined; // cut plane; at 0…1 across the machine
+  renderer.localClippingEnabled = true;
   const flightMat = new THREE.LineDashedMaterial({ dashSize: 1, gapSize: 1 });
   const nodeMat = new THREE.MeshBasicMaterial({ depthTest: false, transparent: true, opacity: 0.85 }); // nodes stay visible inside parts
   const hlMat = new THREE.MeshStandardMaterial({ roughness: 0.4, emissiveIntensity: 0.35 }); // the selected part
-  const badMat = new THREE.MeshStandardMaterial({ roughness: 0.4, emissiveIntensity: 0.5 }), badWire = new THREE.LineBasicMaterial(); // a part that broke
+  const badMat = new THREE.MeshStandardMaterial({ roughness: 0.4, emissiveIntensity: 0.5 }); // a part that broke
   const crack = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), badMat); // where it broke
   crack.visible = false;
   crack.renderOrder = 2;
   let broken: { keys: Set<string>; t: number; body?: number; x?: number } | undefined;
   let showBroken = false;
-  let built: { m: Mechanism3; r: Result3; group: THREE.Group; machine: THREE.Group; update: (q: Float64Array, t: number) => void } | undefined;
+  let built: { m: Mechanism3; r: Result3; group: THREE.Group; machine: THREE.Group; update: (q: Float64Array, t: number) => void; box: THREE.Box3; grid: THREE.GridHelper } | undefined;
   let span0 = 0;
   let shown: { q: Float64Array; t: number } | undefined; // the pose on screen
   const scatterGroup = new THREE.Group(); // landing points + 1σ/2σ ellipses (world frame, on the ground)
@@ -114,18 +154,17 @@ export function createView3d(canvas: HTMLCanvasElement) {
       e.preventDefault();
       e.stopImmediatePropagation(); // the arrows move the node, not the camera
       const h = handles[sel], axis = d[0] ? 'x' : d[1] ? 'y' : 'z';
-      if (!h.axes.includes(axis)) return void events?.select?.(`${h.label}: este nó não se move em ${axis}`);
+      if (!h.axes.includes(axis)) return void events?.select?.(tr('{no}: este nó não se move em {eixo}', '{no}: this node does not move along {eixo}', { no: h.label, eixo: axis }));
       keyMoved = true;
       events?.move(sel, [h.p[0] + d[0], h.p[1] + d[1], h.p[2] + d[2]]);
       return announce(sel);
     }
     if (key === '+' || key === '=' || key === '-' || key === '0') {
       e.preventDefault();
-      const off = camera.position.clone().sub(controls.target);
-      if (key === '0') off.set(-0.3, 0.15, 0.8).multiplyScalar(span0 || 10);
-      else off.multiplyScalar(key === '-' ? 1.2 : 1 / 1.2);
-      camera.position.copy(controls.target).add(off);
-      controls.update();
+      if (key === '0') return place(controls.target.clone(), home(built?.box ?? new THREE.Box3()));
+      const k = key === '-' ? 1.2 : 1 / 1.2;
+      if (camera === ortho) (ortho.zoom /= k), ortho.updateProjectionMatrix(), render();
+      else camera.position.sub(controls.target).multiplyScalar(k).add(controls.target), controls.update();
     }
   }, true); // capture: runs before OrbitControls' own key handler
   canvas.addEventListener('blur', commit);
@@ -143,6 +182,8 @@ export function createView3d(canvas: HTMLCanvasElement) {
   scene.add(planeGrid, marker, crack);
   canvas.addEventListener('pointerdown', (e) => {
     const rc = canvas.getBoundingClientRect();
+    const from = e.button === 0 && roomy() && cube.hit(e.clientX - rc.left, e.clientY - rc.top, rc.width, rc.height);
+    if (from) return lookFrom(from);
     const ndc = new THREE.Vector2(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
     if (pick && e.button === 0) {
@@ -162,94 +203,168 @@ export function createView3d(canvas: HTMLCanvasElement) {
   });
   let down: { x: number; y: number; ndc: THREE.Vector2 } | undefined;
   let onPart: ((key: string | undefined) => void) | undefined;
-  let hl = new Set<string>();
+  let hl = new Set<string>(), hide = new Set<string>();
+  // the stress map: one small texture per part, laid from end to end along it (uv1)
+  let stress: Map<string, number[]> | undefined;
+  const heats = new Map<string, { mat: THREE.MeshBasicMaterial; tex: THREE.DataTexture }>();
+  const COLD = new THREE.MeshBasicMaterial({ color: 0x9a9f9f, toneMapped: false }); // not checked: weights, the stone
+  function heatOf(key: string, u: number[]) {
+    let h = heats.get(key);
+    if (!h || h.tex.image.width !== u.length) {
+      const tex = new THREE.DataTexture(new Uint8Array(4 * u.length), u.length, 1);
+      (tex.channel = 1), (tex.magFilter = tex.minFilter = THREE.LinearFilter), (tex.colorSpace = THREE.SRGBColorSpace);
+      heats.set(key, (h = { tex, mat: new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, side: THREE.DoubleSide }) }));
+    }
+    const px = h.tex.image.data as Uint8Array;
+    u.forEach((x, i) => px.set([...heat(x).match(/\d+/g)!.map(Number), 255], 4 * i));
+    h.tex.needsUpdate = true;
+    return h.mat;
+  }
   canvas.addEventListener('pointercancel', () => (down = undefined));
   canvas.addEventListener('pointerup', (e) => {
     const d = down;
     down = undefined;
     if (!d || !onPart || !built?.r || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
     ray.setFromCamera(d.ndc, camera);
-    ray.params.Line = { threshold: 0.006 * (span0 || 10) };
     const hit = ray.intersectObjects(built.machine.children, false).find((h) => h.object.userData.key && h.object.visible);
     onPart(hit?.object.userData.key);
   });
-  // selected part in the accent color (original material kept in userData to restore)
+  // the material a part shows now: selected, broken, technical, cut (its own one is kept in userData.mat)
   function paint() {
+    hlMat.emissiveIntensity = badMat.emissiveIntensity = style === 'tech' ? 1 : 0.4; // the technical sheet has no lights
     built?.machine.children.forEach((o) => {
       const obj = o as THREE.Mesh | THREE.Line;
       const key = o.userData.key as string | undefined;
       if (!key) return;
+      o.traverse((c) => c.layers.set(hide.has(key) ? 1 : 0)); // hidden: a layer neither the camera nor the clicks see
       o.userData.mat ??= obj.material;
-      const isLine = (o as THREE.Line).isLine;
-      obj.material = showBroken && broken!.keys.has(key) ? (isLine ? badWire : badMat) : hl.has(key) ? (isLine ? wire.accent : hlMat) : o.userData.mat;
+      const tech = style !== 'tech' ? o.userData.mat : o.userData.rope ? techRope : techMat;
+      const u = stress?.get((o.userData.heat as string | undefined) ?? key);
+      obj.material = showBroken && broken!.keys.has(key) ? badMat : stress && !o.userData.long ? (u ? heatOf((o.userData.heat as string | undefined) ?? key, u) : COLD) : hl.has(key) ? hlMat : tech;
+      o.children.forEach((c) => (c.visible = c.userData.cap ? !!section : style === 'tech' || !!stress));
     });
+    const planes = section ? [plane] : null;
+    built?.machine.traverse((o) => {
+      const mat = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (o.userData.key && mat) mat.clippingPlanes = planes;
+    });
+    capMat.clippingPlanes = edgeMat.clippingPlanes = planes;
+  }
+  function placeCut() {
+    if (!section || !built) return;
+    const { min, max } = built.box, a = section.axis, k = min[a] + section.at * (max[a] - min[a]);
+    plane.normal.set(0, 0, 0)[a] = -1; // keep what is below the cut
+    plane.constant = k;
+  }
+  function lookFrom(dir: THREE.Vector3) {
+    const d = camera === ortho ? ortho.userData.half / ortho.zoom / HALF : camera.position.distanceTo(controls.target);
+    const v = dir.clone().normalize();
+    if (Math.abs(v.y) > 0.999) v.z += 1e-4; // straight down: the shot still flies to the right
+    place(controls.target.clone(), v.multiplyScalar(d));
+    render();
   }
 
-  // straight line whose ends move every frame
-  function seg(mat: THREE.LineBasicMaterial, group: THREE.Group) {
-    const g = new THREE.BufferGeometry();
-    const pos = new THREE.BufferAttribute(new Float32Array(6), 3);
-    g.setAttribute('position', pos);
-    const obj = new THREE.Line(g, mat);
-    obj.frustumCulled = false;
-    group.add(obj);
-    return (a: V3, b: V3) => (pos.setXYZ(0, ...a), pos.setXYZ(1, ...b), (pos.needsUpdate = true), (obj.visible = true));
-  }
-  // square beam from a to b
-  function beam(a: V3, b: V3, th: number, mat: THREE.Material, group: THREE.Group) {
-    const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(d.length(), th, th), mat);
-    mesh.position.copy(A.addScaledVector(d, 0.5));
-    mesh.quaternion.setFromUnitVectors(X, d.normalize());
+  // a solid part, with its edges (Technical style) and its inside (cuts) ready to show
+  function part(g: THREE.BufferGeometry, mat: THREE.Material, group: THREE.Group) {
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.computeBoundingBox();
+    const { min, max } = g.boundingBox!, pos = g.getAttribute('position'), end = new Float32Array(2 * pos.count).fill(0.5);
+    for (let i = 0; i < pos.count; i++) end[2 * i] = (pos.getX(i) - min.x) / (max.x - min.x || 1);
+    g.setAttribute('uv1', new THREE.BufferAttribute(end, 2));
+    const cap = new THREE.Mesh(g, capMat);
+    cap.userData.cap = true;
+    mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(g, 40), edgeMat), cap);
+    mesh.children.forEach((c) => ((c.visible = false), (c.raycast = () => {})));
     group.add(mesh);
     return mesh;
   }
+  // a rope whose ends move every frame; ropes thinner than a pixel or so are drawn (and picked) a bit thicker
+  function rope(look: Look, span: number, group: THREE.Group, mat: THREE.Material = surface(look)) {
+    const rad = Math.max((look.sec.d ?? 0.012) / 2, 0.0007 * span);
+    const g = new THREE.CylinderGeometry(rad, rad, 1, 8, 1, true);
+    const obj = new THREE.Mesh(g, mat);
+    obj.castShadow = true;
+    obj.userData.rope = true;
+    const A = new THREE.Vector3(), B = new THREE.Vector3(), d = new THREE.Vector3(), at = new THREE.Vector3();
+    obj.raycast = (rc, out) => {
+      const a = obj.localToWorld(at.set(0, -0.5, 0).clone()), b = obj.localToWorld(at.set(0, 0.5, 0).clone()), p = new THREE.Vector3();
+      if (rc.ray.distanceSqToSegment(a, b, p) < (0.006 * span) ** 2) out.push({ distance: rc.ray.origin.distanceTo(p), point: p, object: obj });
+    };
+    group.add(obj);
+    let laid = false;
+    return Object.assign((a: V3, b: V3) => {
+      A.set(...a); B.set(...b); d.copy(B).sub(A);
+      const L = d.length();
+      obj.visible = L > 1e-6;
+      if (!obj.visible) return;
+      obj.position.copy(A).addScaledVector(d, 0.5);
+      obj.quaternion.setFromUnitVectors(Y, d.divideScalar(L));
+      obj.scale.y = L;
+      if (!laid) { // strands at their real pitch, whatever the length
+        const uv = g.getAttribute('uv');
+        for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) * L) / (6 * rad));
+        laid = true;
+      }
+    }, { obj });
+  }
+  // a bar from a to b with its real section, h kept as upright as the bar allows
+  function beam(a: V3, b: V3, look: Look, group: THREE.Group) {
+    const A = new THREE.Vector3(...a), d = new THREE.Vector3(...b).sub(A), L = d.length();
+    const mesh = part(barGeometry(look.sec, L), surface(look), group);
+    mesh.position.copy(A).addScaledVector(d, 0.5);
+    const x = d.divideScalar(L), z = new THREE.Vector3().crossVectors(x, Y);
+    if (z.lengthSq() < 1e-6) z.set(0, 0, 1);
+    else if (z.normalize().z < 0) z.negate();
+    mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, new THREE.Vector3().crossVectors(z, x), z));
+    return mesh;
+  }
 
-  function build(m: Mechanism3, r: Result3, b: Bounds) {
-    const span = b.x1 - b.x0, th = 0.012 * span, W = 0.08 * span;
+  function build(m: Mechanism3, r: Result3, b: Bounds, specs?: SpecOf, follow = false) {
+    const span = b.x1 - b.x0, W = 0.08 * span, look = lookOf(m, specs);
+    const rail: Look = { finish: 'steel', tone: 0.5, sec: { shape: 'rect', b: 0.004 * span, h: 0.004 * span } }; // tracks aren't sized by the design
     const group = new THREE.Group();
     const ups: ((q: Float64Array) => void)[] = [];
     const q0 = r.frames[0].q;
 
     // every object below carries the key of the part it draws (b:i, j:i, s:i, p:i): clicks find parts by it
-    const tag = (n0: number, key: string) => group.children.slice(n0).forEach((o) => (o.userData.key = key));
+    const tag = (n0: number, key: string) => group.children.slice(n0).forEach((o) => (o.userData.key ??= key));
     m.joints.forEach((j, ji) => {
       const n0 = group.children.length;
-      drawJoint(j);
+      drawJoint(j, ji);
       tag(n0, `j:${ji}`);
+      if (j.kind === 'slider' || j.kind === 'floor') group.children.slice(n0).forEach((o) => (o.userData.long = true));
     });
-    function drawJoint(j: Mechanism3['joints'][number]) {
+    function drawJoint(j: Mechanism3['joints'][number], ji: number) {
+      if ((j.kind === 'floor' && j.debris) || (j.gone && (j.kind === 'rope' || j.kind === 'cam'))) return;
+      const key = `j:${ji}`;
       if (j.kind === 'pin' && j.b === 'ground') {
-        // axle along the pin's axis (tilted pins too), an A-frame under each end
-        const ends = [-W, W].map((k): V3 => [j.pb[0] + k * j.axisB[0], j.pb[1] + k * j.axisB[1], j.pb[2] + k * j.axisB[2]]);
-        for (const [x, y, z] of ends) {
-          beam([x - y * 0.5, 0, z], [x, y, z], th, solid.muted, group);
-          beam([x + y * 0.5, 0, z], [x, y, z], th, solid.muted, group);
-        }
-        beam(ends[0], ends[1], 0.7 * th, solid.muted, group); // axle
+        // axle along the pin's axis (tilted pins too), an A-frame under each end; the machine's own axle gets the whole frame
+        const s = specs?.(key, 'frame'), half = Math.max(0.02 * span, (gapOf(s) * j.pb[1]) / 2);
+        const ends = [-half, half].map((k): V3 => [j.pb[0] + k * j.axisB[0], j.pb[1] + k * j.axisB[1], j.pb[2] + k * j.axisB[2]]) as [V3, V3];
+        frameMembers(ends, s, ji === m.axle).forEach((x, k) => Object.assign(beam(x.a, x.b, look(key, 'frame'), group).userData, { key: `f:${ji}`, heat: `f:${ji}:${k}` }));
+        beam(...(ends.map((e, k) => add(e, j.axisB.map((v) => (k ? 1 : -1) * 0.012 * span * v) as V3)) as [V3, V3]), look(key), group); // the axle sticks out a little
       } else if (j.kind === 'slider') {
         const k = span / Math.hypot(...j.dir);
         for (const z of [-0.6 * W, 0.6 * W])
-          beam([j.origin[0] - k * j.dir[0], Math.max(0, j.origin[1] - k * j.dir[1]), j.origin[2] + z], [j.origin[0] + k * j.dir[0], j.origin[1] + k * j.dir[1], j.origin[2] + z], 0.4 * th, solid.muted, group);
+          beam([j.origin[0] - k * j.dir[0], Math.max(0, j.origin[1] - k * j.dir[1]), j.origin[2] + z], [j.origin[0] + k * j.dir[0], j.origin[1] + k * j.dir[1], j.origin[2] + z], rail, group);
       } else if ((j.kind === 'pin' || j.kind === 'weld') && j.b !== 'ground' && m.bodies[j.a].shape.kind === 'disk' && (j.pa[0] || j.pa[1])) {
-        const set = seg(wire.ink, group); // hanger of a hinged counterweight
-        const jb = j.b, pb = j.pb;
-        ups.push((q) => set(world(q, j.a, [0, 0, 0]), world(q, jb, pb)));
+        // hanger of a hinged counterweight: a bar from the box's center to the hinge, riding with the counterweight
+        const bar = beam([0, 0, 0], j.pa, look(key), group), at = bar.position.toArray() as V3, turn = bar.quaternion.clone(), a = j.a;
+        ups.push((q) => (bar.position.set(...world(q, a, at)), bar.quaternion.set(q[7 * a + 4], q[7 * a + 5], q[7 * a + 6], q[7 * a + 3]).multiply(turn)));
       } else if (j.kind === 'roller') {
-        beam([j.at[0], 0, j.at[2]], j.at, th, solid.muted, group);
-        const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.006 * span, 0.006 * span, 2 * W), solid.muted);
+        beam([j.at[0], 0, j.at[2]], j.at, look(key, 'frame'), group);
+        const roll = part(new THREE.CylinderGeometry(0.006 * span, 0.006 * span, W, 24), surface(rail), group);
         roll.rotation.x = Math.PI / 2;
         roll.position.set(...j.at);
-        group.add(roll);
       } else if (j.kind === 'floor' && m.bodies[j.a].shape.kind === 'rod') {
-        for (const z of [-0.6 * W, 0.6 * W]) beam([b.x0 - span, j.y, z], [b.x1 + span, j.y, z], 0.4 * th, solid.muted, group); // track the wheels land on
+        for (const z of [-0.6 * W, 0.6 * W]) beam([b.x0 - span, j.y, z], [b.x1 + span, j.y, z], rail, group); // track the wheels land on
       } else if (j.kind === 'cam') {
         // drum at its current radius; rope off its back side, over the pulley (if any) and down to the counterweight
-        const drum = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 3 * th, 32), solid.muted);
+        const drum = part(new THREE.CylinderGeometry(1, 1, 0.036 * span, 40), surface({ finish: 'wood', tone: 0.3, sec: {} }), group);
         drum.quaternion.setFromUnitVectors(Y, new THREE.Vector3(...j.axis));
-        group.add(drum);
-        const toDrum = seg(wire.ink, group), down = seg(wire.ink, group);
-        if (j.over) beam([j.over[0], 0, j.over[2]], j.over, th, solid.muted, group); // pulley post
+        const toDrum = rope(look(key), span, group), down = rope(look(key), span, group);
+        if (j.over) beam([j.over[0], 0, j.over[2] - 0.03 * span], [j.over[0], j.over[1], j.over[2] - 0.03 * span], look(key, 'tower'), group).userData.heat = `t:${ji}`; // pulley post, beside the rope
         ups.push((q) => {
           const hub = world(q, j.b, j.hub);
           const { r: rad } = camRope(j, (j.dir ?? 1) * (j.theta0 - twist({ q, v: q }, j.b, 'ground', j.axis))); // twist reads only q
@@ -261,18 +376,36 @@ export function createView3d(canvas: HTMLCanvasElement) {
           else toDrum(side, cw), down(cw, cw);
         });
       } else if (j.kind === 'rope' && j !== m.joints[m.sling]) {
-        const set = seg(wire.muted, group);
+        const set = rope(look(key), span, group);
         ups.push((q) => set(world(q, j.a, j.pa), world(q, j.b, j.pb)));
       }
     }
     (m.springs ?? []).forEach((sp, i) => {
-      const set = seg(wire.accent, group);
-      group.children.at(-1)!.userData.key = `s:${i}`;
-      ups.push((q) => set(world(q, sp.body, sp.local), sp.anchor));
+      // a coil stretched between its ends
+      const a0 = world(q0, sp.body, sp.local), L0 = Math.max(1e-3, Math.hypot(a0[0] - sp.anchor[0], a0[1] - sp.anchor[1], a0[2] - sp.anchor[2])), R = 0.008 * span, n = Math.min(40, Math.max(6, Math.round(L0 / (1.2 * R))));
+      const helix = new THREE.CatmullRomCurve3(Array.from({ length: 10 * n + 1 }, (_, k) => new THREE.Vector3(R * Math.cos((k * Math.PI) / 5), (k / (10 * n) - 0.5) * L0, R * Math.sin((k * Math.PI) / 5))));
+      const coil = new THREE.Mesh(new THREE.TubeGeometry(helix, 10 * n, 0.18 * R, 6), surface({ finish: 'steel', tone: 0.2, sec: {} }));
+      coil.castShadow = true;
+      coil.userData.key = `s:${i}`;
+      group.add(coil);
+      const d = new THREE.Vector3(), an = new THREE.Vector3(...sp.anchor);
+      ups.push((q) => {
+        d.set(...world(q, sp.body, sp.local)).sub(an);
+        const L = d.length();
+        coil.position.copy(an).addScaledVector(d, 0.5);
+        coil.quaternion.setFromUnitVectors(Y, d.normalize());
+        coil.scale.y = L / L0;
+      });
+    });
+    (m.loads ?? []).forEach((l, i) => { // an arrow whose head touches the point it pushes
+      const R = 0.0035 * span, arrow = part(new THREE.LatheGeometry([[0, 0], [3 * R, -9 * R], [R, -9 * R], [R, -34 * R], [0, -34 * R]].map(([x, y]) => new THREE.Vector2(x, y)), 16), new THREE.MeshStandardMaterial({ color: 0xc2410c, side: THREE.DoubleSide }), group);
+      arrow.userData.key = `l:${i}`;
+      arrow.quaternion.setFromUnitVectors(Y, new THREE.Vector3(...l.F).normalize());
+      ups.push((q) => void arrow.position.set(...world(q, l.body, l.local)));
     });
     (m.pulls ?? []).forEach((pl, i) => {
-      const set = seg(wire.accent, group); // crew rope
-      group.children.at(-1)!.userData.key = `p:${i}`;
+      const set = rope(look(`p:${i}`), span, group); // crew rope
+      set.obj.userData.key = `p:${i}`;
       ups.push((q) => {
         const a = world(q, pl.body, pl.local);
         set(a, [a[0], 0, a[2]]);
@@ -281,21 +414,35 @@ export function createView3d(canvas: HTMLCanvasElement) {
 
     m.bodies.forEach((bd, i) => {
       if (i === m.projectile) return;
-      const mesh = bd.shape.kind === 'rod'
-        ? new THREE.Mesh(new THREE.BoxGeometry(bd.shape.length, 1.4 * th, 1.4 * th), solid.ink)
-        : new THREE.Mesh(new THREE.SphereGeometry(bd.shape.radius, 24, 16), solid.ink);
-      mesh.userData.key = `b:${i}`;
-      group.add(mesh);
+      const key = `b:${i}`, lk = look(key);
+      const mesh = bd.shape.kind === 'rod' ? part(barGeometry(lk.sec, bd.shape.length), surface(lk), group)
+        : i === m.counterweight ? crate(bd, group) : part(new THREE.SphereGeometry(bd.shape.radius, 32, 20), surface(lk), group);
+      mesh.userData.key = key;
       ups.push((q) => (mesh.position.set(q[7 * i], q[7 * i + 1], q[7 * i + 2]), mesh.quaternion.set(q[7 * i + 4], q[7 * i + 5], q[7 * i + 6], q[7 * i + 3])));
     });
     const ps = m.bodies[m.projectile].shape;
-    const proj = new THREE.Mesh(new THREE.SphereGeometry(Math.max(ps.kind === 'disk' ? ps.radius : 0.1, 0.004 * span), 20, 14), solid.accent);
+    const prad = Math.max(ps.kind === 'disk' ? ps.radius : 0.1, 0.004 * span);
+    const proj = part(new THREE.SphereGeometry(prad, 24, 16), surface(look(`b:${m.projectile}`)), group);
     proj.userData.key = `b:${m.projectile}`;
-    group.add(proj);
-    const slingSet = seg(wire.accent, group);
-    const sling = m.joints[m.sling];
-    const slingObj = group.children.at(-1)!;
-    slingObj.userData.key = `j:${m.sling}`;
+    // sling: two cords to a leather pouch cupping the stone's far side
+    const sling = m.joints[m.sling], slingKey = `j:${m.sling}`;
+    const cords = [-1, 1].map(() => rope(look(slingKey), span, group));
+    const pouch = new THREE.Mesh(new THREE.SphereGeometry(1.07 * prad, 20, 8, 0, 2 * Math.PI, 0, 1.25), leather);
+    pouch.castShadow = true;
+    pouch.userData.rope = true;
+    group.add(pouch);
+    const slingParts = [pouch, ...cords.map((c) => c.obj)];
+    slingParts.forEach((o) => (o.userData.key = slingKey));
+    const dir = new THREE.Vector3();
+
+    // the stone's path so far: a band that grows with the shot (the dashed line ahead is the rest of the flight)
+    const trailT: number[] = [], pts: number[] = [], P0 = 7 * m.projectile;
+    if (r.release) {
+      for (const f of r.frames) if (f.t < r.release.t) trailT.push(f.t), pts.push(f.q[P0], f.q[P0 + 1], f.q[P0 + 2]);
+      r.flight.forEach((p, k) => (k % 10 === 0 || k === r.flight.length - 1) && (trailT.push(r.release!.t + k * 1e-3), pts.push(...p)));
+    }
+    const trail = trailT.length > 1 ? new Line2(new LineGeometry().setPositions(pts), trailMat) : undefined;
+    if (trail) (trail.frustumCulled = false), (trail.userData.aux = true), group.add(trail);
 
     const update = (q: Float64Array, t: number) => {
       ups.forEach((u) => u(q));
@@ -303,19 +450,30 @@ export function createView3d(canvas: HTMLCanvasElement) {
       const P = 7 * m.projectile;
       const p: V3 = released ? flightPos(r, t) : [q[P], q[P + 1], q[P + 2]];
       proj.position.set(...p);
-      slingObj.visible = !released && sling.kind === 'rope';
-      if (slingObj.visible && sling.kind === 'rope') {
+      const held = !released && sling.kind === 'rope' && !sling.gone;
+      slingParts.forEach((o) => (o.visible = held));
+      if (held) {
         const other = sling.a === m.projectile ? { b: sling.b, p: sling.pb } : { b: sling.a as number | 'ground', p: sling.pa };
-        slingSet(world(q, other.b, other.p), p);
-        slingObj.visible = true;
+        const tip = world(q, other.b, other.p);
+        dir.set(p[0] - tip[0], p[1] - tip[1], p[2] - tip[2]).normalize();
+        pouch.position.copy(proj.position);
+        pouch.quaternion.setFromUnitVectors(Y, dir);
+        cords.forEach((set, k) => set(tip, [p[0], p[1], p[2] + (k ? prad : -prad)]));
       }
+      if (!trail) return;
+      let n = 0;
+      while (trailT[n + 1] <= t + 1e-9) n++;
+      trail.geometry.instanceCount = n;
     };
     update(q0, 0);
     group.rotation.y = m.aim ?? 0; // aimed machine: it and its flight turn together, the ground grid doesn't
-    const box = new THREE.Box3().setFromObject(group); // the machine alone: grid and flight come after
+    const box = new THREE.Box3(); // the machine alone: rails, trail and flight left out
+    group.updateMatrixWorld(true);
+    group.children.forEach((o) => o !== trail && o.visible && !o.userData.long && box.expandByObject(o));
     const size = Math.max(2 * span, 1.2 * r.range + span);
     const step = 10 ** Math.round(Math.log10(span / 4)); // ~1 m for full-size machines
     const grid = new THREE.GridHelper(size, Math.min(200, Math.round(size / step)), css('--line'), css('--line'));
+    fade(grid);
     grid.position.x = b.x0 - 0.5 * span + size / 2;
     const root = new THREE.Group();
     root.add(group, grid);
@@ -335,38 +493,60 @@ export function createView3d(canvas: HTMLCanvasElement) {
 
     // recenter on every build, keeping the user's orbit angle (not while a node is being edited: the view would slide
     // under the cursor); reset the distance only if the machine changed size a lot
-    if (sel >= 0 && span0) return { m, r, group: root, machine: group, update };
+    if ((sel >= 0 || follow) && span0) return { m, r, group: root, machine: group, update, box, grid };
     const c = box.getCenter(new THREE.Vector3());
-    const off = camera.position.clone().sub(controls.target);
-    if (!span0 || span / span0 > 1.5 || span0 / span > 1.5) off.set(-0.3 * span, 0.15 * span, 0.8 * span), (span0 = span);
-    controls.target.copy(c);
-    camera.position.copy(c).add(off);
-    controls.update();
-    return { m, r, group: root, machine: group, update };
+    stage.fit(c, span);
+    if (!span0 || span / span0 > 1.5 || span0 / span > 1.5) {
+      span0 = span;
+      persp.near = 0.005 * span;
+      place(c, home(box));
+    } else {
+      camera.position.add(c.clone().sub(controls.target)); // same angle, distance and zoom
+      controls.target.copy(c);
+      controls.update();
+    }
+    return { m, r, group: root, machine: group, update, box, grid };
+  }
+
+  // a cube with the mass's real volume
+  function crate(bd: Mechanism3['bodies'][number], group: THREE.Group) {
+    const rad = (bd.shape as { radius: number }).radius, s = CUBE * rad;
+    return part(new THREE.BoxGeometry(s, s, s), surface(cwLook(bd.mass, rad)), group);
+  }
+  // the grid gives the scale: faint over the ground, plain on the technical sheet
+  function fade(grid: THREE.GridHelper) {
+    grid.material.transparent = true;
+    grid.material.opacity = style === 'real' ? 0.25 : 1;
+  }
+  function sizeTo() {
+    const w = canvas.clientWidth, h = cssHeight(canvas), size = renderer.getSize(new THREE.Vector2());
+    if (size.x !== w || size.y !== h) renderer.setSize(w, h, false), lens();
+  }
+  // forget the machine on screen (its materials are shared)
+  function drop() {
+    if (!built) return;
+    scene.remove(built.group);
+    built.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
+    built = undefined;
   }
 
   return {
-    draw(m: Mechanism3, r: Result3, t: number, b: Bounds) {
-      const w = canvas.clientWidth, h = cssHeight(canvas);
-      if (!w) return; // hidden
-      const size = renderer.getSize(new THREE.Vector2());
-      if (size.x !== w || size.y !== h) {
-        renderer.setSize(w, h, false);
-        canvas.style.height = `${h}px`;
-        camera.aspect = w / h;
-        camera.updateProjectionMatrix();
-      }
-      scene.background = new THREE.Color(css('--bg'));
-      for (const k of ['ink', 'muted', 'accent'] as const) solid[k].color.set(css(`--${k}`)), wire[k].color.set(css(`--${k}`));
+    // follow: the same shot going on with other pieces (something broke): the camera stays where it is
+    draw(m: Mechanism3, r: Result3, t: number, b: Bounds, specs?: SpecOf, follow = false) {
+      if (!canvas.clientWidth) return; // hidden
+      sizeTo();
+      for (const k of ['ink', 'muted', 'accent'] as const) wire[k].color.set(css(`--${k}`));
+      techMat.color.set(css('--raised')), techRope.color.set(css('--muted')), edgeMat.color.set(css('--ink')), capMat.color.set(css('--accent')), trailMat.color.set(css('--accent'));
       flightMat.color.set(css('--accent'));
       nodeMat.color.set(css('--accent'));
       hlMat.color.set(css('--accent'));
       hlMat.emissive.set(css('--accent'));
-      badMat.color.set(css('--danger')), badMat.emissive.set(css('--danger')), badWire.color.set(css('--danger'));
+      badMat.color.set(css('--danger')), badMat.emissive.set(css('--danger'));
       if (built?.m !== m || built.r !== r) {
-        if (built) scene.remove(built.group), built.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose());
-        built = build(m, r, b);
+        drop();
+        built = build(m, r, b, specs, follow);
         scene.add(built.group);
+        placeCut();
         paint();
       }
       const dtF = r.frames.length > 1 ? r.frames[1].t - r.frames[0].t : 1;
@@ -378,6 +558,12 @@ export function createView3d(canvas: HTMLCanvasElement) {
       if (crack.visible) crack.position.set(...world(shown.q, broken!.body!, [broken!.x ?? 0, 0, 0])).applyAxisAngle(new THREE.Vector3(0, 1, 0), m.aim ?? 0), crack.scale.setScalar(0.012 * (span0 || 10));
       render();
     },
+    // utilization by drawing key (structure.ts stressOf), or undefined for the parts' own finishes
+    setStress(s: Map<string, number[]> | undefined) {
+      if (!s && !stress) return;
+      stress = s;
+      paint();
+    },
     // the part that breaks at time t (red from then on; a ball where a bar cracks), or undefined
     setBroken(b: { keys: string[]; t: number; body?: number; x?: number } | undefined) {
       broken = b && { ...b, keys: new Set(b.keys) };
@@ -386,20 +572,25 @@ export function createView3d(canvas: HTMLCanvasElement) {
     // or binary STL in millimeters (STL has no units; CAD and slicers read mm). Ropes, flight path, grid, nodes left out.
     async exportModel(format: 'glb' | 'stl'): Promise<Blob | undefined> {
       if (!built?.r) return undefined; // a sketch still being built has no machine to export
-      const keep = hl;
+      const keep = hl, map = stress;
+      stress = undefined;
+      const was = style;
+      style = 'real';
       hl = new Set(); // the file gets the parts' own colors, not the selection's
       paint();
       built.update(built.r.frames[0].q, 0);
       built.machine.updateMatrixWorld(true);
       const solid = new THREE.Group();
       built.machine.traverse((o) => {
-        if (!(o as THREE.Mesh).isMesh) return;
-        const c = (o as THREE.Mesh).clone();
+        if (!(o as THREE.Mesh).isMesh || !o.visible || !o.layers.isEnabled(0) || o.userData.rope || o.userData.aux || o.userData.cap) return;
+        const c = (o as THREE.Mesh).clone(false);
         c.matrixAutoUpdate = false;
         c.matrix.copy(o.matrixWorld);
         solid.add(c);
       });
       hl = keep;
+      stress = map;
+      style = was;
       paint();
       if (shown) built.update(shown.q, shown.t), render(); // back to what was on screen
       if (format === 'stl') {
@@ -414,35 +605,36 @@ export function createView3d(canvas: HTMLCanvasElement) {
     },
     // A sketch that doesn't compile yet (still being built): its parts as drawn, no physics.
     drawSketch(sk: Sketch, b: Bounds) {
-      if (built) scene.remove(built.group), built.group.traverse((o) => (o as THREE.Mesh).geometry?.dispose()), (built = undefined);
-      const span = b.x1 - b.x0, th = 0.012 * span;
+      drop();
+      sizeTo();
+      const span = b.x1 - b.x0;
       const group = new THREE.Group();
       const z = (o: { z?: Partial<Record<string, number>> }, k: string) => o.z?.[k] ?? 0;
-      for (const bd of sk.bodies) {
-        if (bd.kind === 'rod') beam([bd.a[0], bd.a[1], z(bd, 'a')], [bd.b[0], bd.b[1], z(bd, 'b')], 1.4 * th, solid.ink, group);
-        else {
-          const s = new THREE.Mesh(new THREE.SphereGeometry(bd.r, 20, 14), bd.role === 'projectile' ? solid.accent : solid.ink);
-          s.position.set(bd.c[0], bd.c[1], z(bd, 'c'));
-          group.add(s);
-        }
-      }
-      for (const j of sk.joints) {
-        if (j.kind !== 'rope') continue;
-        group.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(j.pa[0], j.pa[1], z(j, 'pa')), new THREE.Vector3(j.pb[0], j.pb[1], z(j, 'pb'))]), wire.muted));
-      }
+      sk.bodies.forEach((bd, i) => {
+        if (bd.kind === 'rod') {
+          const A: V3 = [bd.a[0], bd.a[1], z(bd, 'a')], B: V3 = [bd.b[0], bd.b[1], z(bd, 'b')], L = Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]);
+          if (L < 1e-6) return;
+          const mat = barMat(bd.spec?.mat);
+          beam(A, B, { finish: mat.metal ? 'steel' : 'wood', tone: 0.4, sec: hasSection(bd.spec) ? bd.spec! : squareOf(bd.mass, mat.rho, L) }, group);
+        } else part(new THREE.SphereGeometry(bd.r, 24, 16), surface(massLook(bd.mass, bd.r)), group).position.set(bd.c[0], bd.c[1], z(bd, 'c'));
+        group.children.at(-1)!.userData.key = `b:${i}`;
+      });
+      for (const j of sk.joints) if (j.kind === 'rope') rope(ropeLook(j.spec), span, group)([j.pa[0], j.pa[1], z(j, 'pa')], [j.pb[0], j.pb[1], z(j, 'pb')]);
       const size = 3 * span;
       const grid = new THREE.GridHelper(size, Math.round(size / 0.5), css('--line'), css('--line'));
       grid.position.x = (b.x0 + b.x1) / 2;
+      fade(grid);
       const root = new THREE.Group();
       root.add(group, grid);
-      built = { m: undefined as unknown as Mechanism3, r: undefined as unknown as Result3, group: root, machine: group, update: () => {} };
+      built = { m: undefined as unknown as Mechanism3, r: undefined as unknown as Result3, group: root, machine: group, update: () => {}, box: new THREE.Box3().setFromObject(group), grid };
       scene.add(root);
+      placeCut();
+      paint();
       if (!span0) {
         const c = new THREE.Vector3((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, 0);
-        controls.target.copy(c);
-        camera.position.set(c.x - 0.3 * span, c.y + 0.15 * span, 0.8 * span);
-        controls.update();
         span0 = span;
+        stage.fit(c, span);
+        place(c, home(built.box));
       }
       render();
     },
@@ -490,9 +682,37 @@ export function createView3d(canvas: HTMLCanvasElement) {
       }
       const c = new THREE.Vector3(s.mean[0], 0, s.mean[1]);
       const d = Math.max(8, 5 * s.axes[0]);
-      controls.target.copy(c);
-      camera.position.set(c.x - 0.5 * d, 0.9 * d, c.z + 0.6 * d);
-      controls.update();
+      place(c, new THREE.Vector3(-0.5, 0.9, 0.6).multiplyScalar(d));
+      render();
+    },
+    // back to the default view of the machine
+    recenter() {
+      if (!built) return;
+      place(built.box.getCenter(new THREE.Vector3()), home(built.box));
+      render();
+    },
+    // look at the machine from a direction, keeping the distance
+    lookFrom: (x: number, y: number, z: number) => lookFrom(new THREE.Vector3(x, y, z)),
+    setOrtho(on: boolean) {
+      const d = camera.position.clone().sub(controls.target);
+      if (camera === ortho) d.setLength(ortho.userData.half / ortho.zoom / HALF);
+      camera = on ? ortho : persp;
+      controls.object = camera as THREE.PerspectiveCamera;
+      tc.camera = camera as THREE.PerspectiveCamera; // its types only know this one; it handles both
+      place(controls.target.clone(), d);
+      render();
+    },
+    setStyle(s: Style3) {
+      style = s;
+      if (built) fade(built.grid);
+      paint();
+      render();
+    },
+    // cut the machine across an axis, at 0…1 of its size (undefined: whole)
+    setSection(s: { axis: 'x' | 'y' | 'z'; at: number } | undefined) {
+      section = s;
+      placeCut();
+      paint();
       render();
     },
     // a click on a part (no drag) reports its key; an empty spot reports undefined
@@ -505,6 +725,12 @@ export function createView3d(canvas: HTMLCanvasElement) {
       paint();
       render();
     },
+    // keys of the parts not to show; the exported model leaves them out too
+    setHidden(keys: Set<string>) {
+      hide = keys;
+      paint();
+      render();
+    },
     // show draggable nodes (undefined: none, e.g. while a shot plays). Keeps the selection when the list keeps its length.
     setHandles(list: Handle3[] | undefined, on?: HandleEvents) {
       const keep = list && list.length === handles.length ? sel : -1;
@@ -512,7 +738,7 @@ export function createView3d(canvas: HTMLCanvasElement) {
       events = on;
       nodeGroup.children.forEach((o) => (o as THREE.Mesh).geometry.dispose());
       nodeGroup.clear();
-      const rad = 0.015 * (span0 || 10);
+      const rad = 0.009 * (span0 || 10);
       for (const h of handles) {
         const s = new THREE.Mesh(new THREE.SphereGeometry(rad, 16, 12), nodeMat);
         s.renderOrder = 1;

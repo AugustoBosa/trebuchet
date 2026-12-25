@@ -1,7 +1,7 @@
 # Trebuchet Lab: online trebuchet simulator
 [![en](https://img.shields.io/badge/lang-en-red.svg)](README.md) [![pt-br](https://img.shields.io/badge/lang-pt--br-green.svg)](README.pt-br.md)
 
-Trebuchet simulator in the browser (Vite + TypeScript, no server): 14 machine types, custom rigid-body solver in 2D and 3D, optimizer, free-form editor and structural check with real materials. Interface in Brazilian Portuguese.
+Trebuchet simulator in the browser (Vite + TypeScript, no server): 14 machine types, custom rigid-body solver in 2D and 3D, optimizer, free-form editor and structural check with real materials. Interface and guide in 6 languages: English, Portuguese, Spanish, French, German and Italian.
 
 **Online:** https://augustobosa.github.io/trebuchet/ (GitHub Pages; every push to `main` runs the tests, builds and deploys via `.github/workflows/deploy.yml`).
 
@@ -19,8 +19,14 @@ Requires Node 20.19+ or 22.12+ (Vite 8 requirement; CI uses 22).
 - **14 types:** fixed counterweight, hinged counterweight, floating arm, traction, whipper, walking arm, MURLIN, wheel, F2K, FET, King Arthur, FAKA, spring and Fiffer. Plus a free-form editor (bodies, joints, cams, springs, rollers, pins).
 - **Custom solver** with constraints, unilateral contacts (ropes that go slack, feet that lift off, wheels that land), bearing friction, drag, wind and a sling with mass (pouch + ropes, which stay with the sling at release). The 3D version gives dispersion (1σ/2σ ellipses), lateral deviation and glb/stl export.
 - **Optimizer** (Nelder–Mead, 8 parallel starts): range, efficiency, target distance (and minimum counterweight for it), lateral deviation and robust range; fixed total arm length; material × gauge sweep; range × axle force frontier; sling force ceiling (fragile projectile); "What If" comparing the sweep with the best release angle.
-- **Structure:** parts break during the shot (ultimate strength or NBR 8800 / timber design criteria), with 27 woods (24 from IPT, plus Ipê and Cumaru from CIRAD and Maçaranduba per EN 408), steels, aluminums and ropes.
-- **Share:** "Copiar link" (copy link) puts the whole design in the URL fragment (nothing goes to a server). JSON and CSV too.
+- **Structure:** every part is checked, with a stress map and N, V and M diagrams; parts break during the shot and the pieces keep moving (ultimate strength or NBR 8800 / timber design criteria), with 27 woods (24 from IPT, plus Ipê and Cumaru from CIRAD and Maçaranduba per EN 408), steels, aluminums and ropes.
+- **A4/A3 drawing sheet:** three views to scale, dimensions, parts list and title block, as SVG or as PDF through the browser's print dialog.
+- **DXF:** cutting drawing of each bar in millimeters, with the pin holes.
+- **Compare projects:** two projects side by side, with numbers and trajectories.
+- **Analyze a part:** 3D finite elements on one bar, with the axle hole and the forces of the shot's worst instant.
+- **Design workspace:** Model, Simulate and Optimize modes; parts tree, properties of the selected part, shot timeline and command search (Ctrl+K).
+- **Assembly:** extra bars, masses and ropes on any ready-made machine, frame with adjustable spread, hide and isolate, custom materials, and a parts list with prices and CSV.
+- **Share:** "Copy link" puts the whole design in the URL fragment (nothing goes to a server). JSON and CSV too.
 
 ## Validation
 
@@ -38,4 +44,4 @@ Known gap: only the hinged counterweight and the Fiffer have external validation
 
 ## Structure
 
-`src/physics` (planar solver) · `src/physics3d` (3D solver) · `src/presets.ts` (the types) · `src/optimize.ts` (optimizer) · `src/structure.ts`, `src/parts.ts`, `src/materials.ts` (parts and checks) · `src/main.ts` (interface) · `test/` (tests).
+`src/physics` (planar solver) · `src/physics3d` (3D solver) · `src/presets.ts` (the types) · `src/optimize.ts` (optimizer) · `src/structure.ts`, `src/parts.ts`, `src/materials.ts` (parts and checks) · `src/assembly.ts` (extra parts) · `src/frame.ts` (frame) · `src/fea/` (finite elements) · `src/bom.ts`, `src/sheet.ts`, `src/dxf.ts` (parts list, drawing sheet, DXF) · `src/solids.ts` (part shapes) · `src/render.ts` (2D) · `src/render3d.ts`, `src/stage3d.ts`, `src/materials3d.ts` (3D) · `src/main.ts`, `src/app/` (interface) · `src/i18n.ts`, `src/locales/` (languages) · `test/` (tests).

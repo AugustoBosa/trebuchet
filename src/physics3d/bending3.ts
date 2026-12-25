@@ -53,6 +53,7 @@ export function rodLoads3(m: Mechanism3, s: State3, active: boolean[], a: Float6
     const P = point3(s, b, pl.local);
     if (pl.body === b && P.p[1] > pl.untilY) push(pl.local, [0, -pl.force, 0], cross(P.r, [0, -pl.force, 0]));
   }
+  for (const l of m.loads ?? []) if (l.body === b) push(l.local, l.F, cross(point3(s, b, l.local).r, l.F));
   for (const sp of m.springs ?? []) {
     if (sp.body !== b) continue;
     const P = point3(s, b, sp.local), d = sub(sp.anchor, P.p), Ld = norm(d);

@@ -1,7 +1,7 @@
 # Laboratório de Trebuchets: simulador de trebuchet online
 [![en](https://img.shields.io/badge/lang-en-red.svg)](README.md) [![pt-br](https://img.shields.io/badge/lang-pt--br-green.svg)](README.pt-br.md)
 
-Simulador de trebuchets no navegador (Vite + TypeScript, sem servidor): 14 tipos de máquina, solver de corpos rígidos próprio em 2D e 3D, otimizador, editor livre e verificação estrutural com materiais brasileiros.
+Simulador de trebuchets no navegador (Vite + TypeScript, sem servidor): 14 tipos de máquina, solver de corpos rígidos próprio em 2D e 3D, otimizador, editor livre e verificação estrutural com materiais brasileiros. Interface e guia em 6 idiomas: português, inglês, espanhol, francês, alemão e italiano.
 
 **Online:** https://augustobosa.github.io/trebuchet/ (GitHub Pages; cada push na `main` roda os testes, faz o build e publica, via `.github/workflows/deploy.yml`).
 
@@ -19,7 +19,13 @@ Precisa de Node 20.19+ ou 22.12+ (exigência do Vite 8; o CI usa o 22).
 - **14 tipos:** contrapeso fixo, articulado, floating arm, tração humana, whipper, walking arm, MURLIN, roda, F2K, FET, King Arthur, FAKA, mola e Fiffer. Mais um editor livre (corpos, juntas, cames, molas, roletes, espinhos).
 - **Solver próprio** com restrições, contatos unilaterais (cordas que afrouxam, pés que descolam, rodas que pousam), atrito de mancal, arrasto, vento e funda com massa (bolsa + cordas, que ficam na funda na soltura). A versão 3D dá dispersão (elipses de 1σ/2σ), desvio lateral e exportação glb/stl.
 - **Otimizador** (Nelder–Mead de 8 partidas em paralelo): alcance, eficiência, distância-alvo (e contrapeso mínimo para ela), desvio lateral e alcance robusto; braço de comprimento total fixo; varredura de material × bitola; fronteira alcance × força no eixo; teto de força na funda (projétil frágil); "What If" que compara a varredura com o melhor ângulo de soltura.
-- **Estrutura:** as peças quebram durante o tiro (ruptura ou critério de projeto NBR 8800 / madeira), com 27 madeiras (24 do IPT, mais Ipê e Cumaru do CIRAD e Maçaranduba pela EN 408), aços, alumínios e cordas.
+- **Estrutura:** toda peça é verificada, com mapa de tensões e gráficos N, V e M; as peças quebram durante o tiro e os pedaços seguem (ruptura ou critério de projeto NBR 8800 / madeira), com 27 madeiras (24 do IPT, mais Ipê e Cumaru do CIRAD e Maçaranduba pela EN 408), aços, alumínios e cordas.
+- **Prancha A4/A3:** três vistas em escala, cotas, lista de materiais e carimbo, em SVG ou PDF pela impressão do navegador.
+- **DXF:** desenho de corte de cada barra em milímetros, com os furos dos pinos.
+- **Comparar projetos:** dois projetos lado a lado, com números e trajetórias.
+- **Analisar peça:** elementos finitos 3D de uma barra, com o furo do eixo e as forças do pior instante do tiro.
+- **Tela de projeto:** modos Modelar, Simular e Otimizar; árvore de peças, ficha da peça selecionada, linha do tempo do tiro e busca de comandos (Ctrl+K).
+- **Montagem:** barras, massas e cordas a mais em qualquer máquina pronta, pórtico com abertura ajustável, ocultar e isolar, materiais próprios e lista de materiais com preço e CSV.
 - **Compartilhar:** "Copiar link" põe o design inteiro no fragmento da URL (nada vai para servidor). Também há JSON e CSV.
 
 ## Validação
@@ -38,4 +44,4 @@ Gap conhecido: só o articulado e o Fiffer têm validação externa. Para os out
 
 ## Estrutura
 
-`src/physics` (solver plano) · `src/physics3d` (solver 3D) · `src/presets.ts` (os tipos) · `src/optimize.ts` (otimizador) · `src/structure.ts`, `src/parts.ts`, `src/materials.ts` (peças e verificação) · `src/main.ts` (interface) · `test/` (testes).
+`src/physics` (solver plano) · `src/physics3d` (solver 3D) · `src/presets.ts` (os tipos) · `src/optimize.ts` (otimizador) · `src/structure.ts`, `src/parts.ts`, `src/materials.ts` (peças e verificação) · `src/assembly.ts` (peças a mais) · `src/frame.ts` (pórtico) · `src/fea/` (elementos finitos) · `src/bom.ts`, `src/sheet.ts`, `src/dxf.ts` (lista de materiais, prancha, DXF) · `src/solids.ts` (forma das peças) · `src/render.ts` (2D) · `src/render3d.ts`, `src/stage3d.ts`, `src/materials3d.ts` (3D) · `src/main.ts`, `src/app/` (interface) · `src/i18n.ts`, `src/locales/` (idiomas) · `test/` (testes).

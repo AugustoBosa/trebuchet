@@ -1,4 +1,6 @@
 import type { Joint, Mechanism, Vec } from '../physics/model';
+import type { Result } from '../physics/solver';
+import type { Result3 } from './solver3';
 import { add, axisAngle, norm, rotate, sub, type Body3, type Joint3, type Mechanism3, type V3 } from './model3';
 
 const Z: V3 = [0, 0, 1];
@@ -45,9 +47,21 @@ export function lift(m: Mechanism): Mechanism3 {
     bodies,
     joints,
     pulls: m.pulls?.map((p) => ({ ...p, local: v3(p.local) })),
+    loads: m.loads?.map((l) => ({ body: l.body, local: v3(l.local), F: v3(l.F) })),
     springs: m.springs?.map((s) => ({ ...s, local: v3(s.local), anchor: v3(s.anchor) })),
   };
 }
+
+// a planar shot's motion as the 3D view reads it (after a break the pieces follow the planar solver)
+export const liftResult = (r: Result): Result3 => ({
+  ...r, loads: undefined, lateral: 0,
+  frames: r.frames.map((f) => ({ ...f, v: new Float64Array(0), q: Float64Array.from({ length: (f.q.length / 3) * 7 }, (_, k) => {
+    const i = 3 * Math.floor(k / 7), c = k % 7;
+    return c < 2 ? f.q[i + c] : c === 3 ? Math.cos(f.q[i + 2] / 2) : c === 6 ? Math.sin(f.q[i + 2] / 2) : 0;
+  }) })),
+  flight: r.flight.map((p) => v3(p)),
+  release: r.release && { ...r.release, p: v3(r.release.p), v: v3(r.release.v) },
+});
 
 // Out-of-plane conditions a planar model can't have: a crosswind (m/s, +z; windX: tail wind) and the release pin off the arm's
 // center line (m, +z). The sling is re-measured from the moved pin to the stone, which stays on the center line.

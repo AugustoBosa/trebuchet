@@ -34,3 +34,18 @@ html { scrollbar-color: var(--field) transparent; accent-color: var(--accent); c
 a { color: var(--accent); text-underline-offset: 3px; }
 .ico { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+
+/* language picker (src/lang.ts), on both pages */
+.lang { position: relative; font: 600 13px var(--font-ui); flex: none; }
+.lang summary { list-style: none; display: flex; align-items: center; gap: 6px; cursor: pointer; border: 1px solid var(--field); border-radius: var(--r); padding: 6px 9px; line-height: 16px; }
+.lang summary::-webkit-details-marker { display: none; }
+.lang summary:hover, .lang ul button:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.lang svg { width: 20px; height: 14px; border-radius: 2px; flex: none; }
+.lang ul { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; list-style: none; margin: 0; padding: 4px; min-width: 11rem; background: var(--raised); border-radius: 8px; box-shadow: 0 8px 28px rgb(0 0 0 / .28); }
+.lang ul button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: var(--r); background: none; color: var(--ink); font: 500 14px var(--font-ui); text-align: left; cursor: pointer; }
+.lang ul button[aria-current] { background: var(--accent); color: var(--on-accent); }
+.lang.pulse summary { border-color: var(--accent); box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 45%, transparent); }
+@media (prefers-reduced-motion: no-preference) {
+  .lang.pulse summary { animation: lang-pulse 1.1s ease-in-out 7; }
+  @keyframes lang-pulse { 50% { box-shadow: 0 2px 16px color-mix(in srgb, var(--accent) 80%, transparent); } }
+}

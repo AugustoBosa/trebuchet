@@ -1,11 +1,13 @@
 // 3D side of the free-form sketch: points may sit off the 2D plane (Depth, edited in the 3D view).
 // compile3() = compile() with real depths; a sketch without depths compiles to exactly lift(compile()).
+import { tr } from './i18n';
+import { bodyName } from './labels';
 import type { Vec } from './physics/model';
 import { twist } from './physics3d/constraints3';
 import { lift } from './physics3d/lift';
 import { add, axisAngle, cross, norm, rotateInv, scale, sub, type BodyRef, type Mechanism3, type Quat, type V3 } from './physics3d/model3';
 import { initialState3 } from './physics3d/solver3';
-import { attachments, compile, removeBody, type Depth, type SBody, type SJoint, type Sketch } from './sketch';
+import { attachments, compile, isJoint, removeBody, type Depth, type SBody, type SJoint, type Sketch } from './sketch';
 
 const Z: V3 = [0, 0, 1];
 const zOf = (o: SBody | SJoint, k: keyof Depth) => o.z?.[k] ?? 0;
@@ -36,7 +38,7 @@ function rodQuat(A: V3, B: V3): Quat {
   const d = sub(B, A);
   const ex = scale(d, 1 / norm(d));
   if (Math.abs(ex[2]) < 1e-12) return axisAngle(Z, Math.atan2(ex[1], ex[0])); // in the plane: same as lift()
-  if (1 - Math.abs(ex[2]) < 1e-6) throw new Error('Uma barra aponta reto na direção lateral (z): incline-a um pouco.');
+  if (1 - Math.abs(ex[2]) < 1e-6) throw new Error(tr('Uma barra aponta reto na direção lateral (z): incline-a um pouco.', 'A bar points straight sideways (z): tilt it a little.'));
   const e = sub(Z, scale(ex, ex[2]));
   const ez = scale(e, 1 / norm(e));
   return quatFromAxes(ex, cross(ez, ex), ez);
@@ -56,13 +58,13 @@ export function compile3(sk: Sketch): Mechanism3 {
     if (b.kind === 'disk') return { ...b3, pos: at3(b.c, zOf(b, 'c')) };
     const A = at3(b.a, zOf(b, 'a')), B = at3(b.b, zOf(b, 'b'));
     const L = norm(sub(B, A));
-    const I = (b.mass * L * L) / 12;
+    const I = ((b.k ?? 1) * b.mass * L * L) / 12;
     return { ...b3, pos: scale(add(A, B), 0.5), quat: rodQuat(A, B), inertia: [b3.inertia[0], I, I], shape: { kind: 'rod', length: L } };
   });
   const s0 = initialState3(m3);
   const local = (i: BodyRef, w: V3): V3 => (i === 'ground' ? w : rotateInv(m3.bodies[i].quat, 0, sub(w, m3.bodies[i].pos)));
   const axisIn = (i: BodyRef, n: V3 = Z): V3 => (i === 'ground' ? n : rotateInv(m3.bodies[i].quat, 0, n));
-  const sj = sk.joints.filter((j) => j.kind !== 'pull' && j.kind !== 'spring'); // same order as compile()'s joints
+  const sj = sk.joints.filter(isJoint); // same order as compile()'s joints
   m3.joints = m3.joints.map((j, k) => {
     const s = sj[k];
     if (!s) return j; // the trough floor compile() appends
@@ -98,6 +100,8 @@ export function compile3(sk: Sketch): Mechanism3 {
   });
   const pulls = sk.joints.filter((j) => j.kind === 'pull');
   m3.pulls = m3.pulls?.map((pl, k) => ({ ...pl, local: local(pl.body, at3(pulls[k].at, zOf(pulls[k], 'at'))) }));
+  const loads = sk.joints.filter((j) => j.kind === 'load');
+  m3.loads = m3.loads?.map((l, k) => ({ ...l, local: local(l.body, at3(loads[k].at, zOf(loads[k], 'at'))) }));
   const springs = sk.joints.filter((j) => j.kind === 'spring');
   m3.springs = m3.springs?.map((sp, k) => ({ ...sp, local: local(sp.body, at3(springs[k].at, zOf(springs[k], 'at'))) })); // anchor stays at z = 0
   return m3;
@@ -110,8 +114,8 @@ export interface Node3 { p: V3; refs: Ref[]; label: string }
 const pointKeys = (o: SBody | SJoint): (keyof Depth)[] =>
   o.kind === 'rod' ? ['a', 'b'] : o.kind === 'disk' ? ['c'] : o.kind === 'rope' ? ['pa', 'pb'] : ['at'];
 const JOINT_NAMES: Record<SJoint['kind'], string> = {
-  pin: 'pino', weld: 'solda', rope: 'corda', slider: 'trilho', pull: 'puxada', stop: 'batente', foot: 'pé',
-  spike: 'espetos', roller: 'rolete', floor: 'piso', spring: 'mola', cam: 'tambor',
+  pin: tr('pino', 'pin'), weld: tr('solda', 'weld'), rope: tr('corda', 'rope'), slider: tr('trilho', 'track'), pull: tr('puxada', 'pull'), load: tr('carga', 'load'), stop: tr('batente', 'stop'), foot: tr('pé', 'foot'),
+  spike: tr('espetos', 'spikes'), roller: tr('rolete', 'roller'), floor: tr('piso', 'floor'), spring: tr('mola', 'spring'), cam: tr('tambor', 'drum'),
 };
 const pointOf = (r: Ref): V3 => at3((r.o as unknown as Record<string, Vec>)[r.k], zOf(r.o, r.k));
 
@@ -121,7 +125,7 @@ export function nodes3(sk: Sketch): Node3[] {
     for (const k of pointKeys(o)) {
       const p = pointOf({ o, k });
       const key = p.map((v) => v.toFixed(6)).join();
-      const name = 'name' in o ? `${o.name} (${k === 'c' ? 'centro' : `ponta ${k.toUpperCase()}`})` : JOINT_NAMES[o.kind];
+      const name = 'name' in o ? `${bodyName(o.name)} (${k === 'c' ? tr('centro', 'center') : tr('ponta {k}', 'end {k}', { k: k.toUpperCase() })})` : JOINT_NAMES[o.kind];
       const n = out.get(key);
       if (n) n.refs.push({ o, k });
       else out.set(key, { p, refs: [{ o, k }], label: name });
@@ -187,7 +191,7 @@ const depth = (o: SBody | SJoint, k: keyof Depth, z: number) => z && (o.z = { ..
 // one click (two for rod and rope: `from` then `p`). Returns an error message, or undefined when it worked.
 export function apply3(sk: Sketch, tool: Tool3, p: V3, from?: V3): string | undefined {
   if (tool === 'rod') {
-    if (!from || norm(sub(p, from)) < 0.05) return 'Clique no outro extremo da barra.';
+    if (!from || norm(sub(p, from)) < 0.05) return tr('Clique no outro extremo da barra.', 'Click the other end of the bar.');
     const b: SBody = { kind: 'rod', name: `barra ${sk.bodies.filter((x) => x.kind === 'rod').length + 1}`, a: vec(from), b: vec(p), mass: Math.round(12 * norm(sub(p, from))) };
     depth(b, 'a', from[2]), depth(b, 'b', p[2]);
     sk.bodies.push(b);
@@ -200,15 +204,15 @@ export function apply3(sk: Sketch, tool: Tool3, p: V3, from?: V3): string | unde
     sk.bodies.push(b);
   } else if (tool === 'pin' || tool === 'weld') {
     const hits = bodiesAt3(sk, p);
-    if (!hits.length || (tool === 'weld' && hits.length < 2)) return tool === 'weld' ? 'A solda precisa de 2 corpos no ponto.' : 'Clique sobre um corpo.';
+    if (!hits.length || (tool === 'weld' && hits.length < 2)) return tool === 'weld' ? tr('A solda precisa de 2 corpos no ponto.', 'A weld needs 2 bodies at the point.') : tr('Clique sobre um corpo.', 'Click on a body.');
     const [b, a] = hits.length >= 2 ? hits.slice(-2) : ['ground' as const, hits[0]];
     const j: SJoint = tool === 'pin' ? { kind: 'pin', at: vec(p), a, b, ...(b === 'ground' ? { mu: 0.1, radius: 0.05 } : {}) } : { kind: 'weld', at: vec(p), a, b };
     depth(j, 'at', p[2]);
     sk.joints.push(j);
   } else if (tool === 'rope') {
-    if (!from) return 'Clique na outra ponta da corda.';
+    if (!from) return tr('Clique na outra ponta da corda.', 'Click the other end of the rope.');
     const a = bodiesAt3(sk, from).at(-1) ?? 'ground', b = bodiesAt3(sk, p).at(-1) ?? 'ground';
-    if (a === b) return 'A corda precisa ligar dois corpos diferentes (ou um corpo ao chão).';
+    if (a === b) return tr('A corda precisa ligar dois corpos diferentes (ou um corpo ao chão).', 'The rope must link two different bodies (or a body to the ground).');
     const flip = a === 'ground'; // keep a body on side a
     const [pa, pb] = flip ? [p, from] : [from, p];
     const j: SJoint = { kind: 'rope', a: (flip ? b : a) as number, pa: vec(pa), b: flip ? a : b, pb: vec(pb) };
@@ -220,7 +224,7 @@ export function apply3(sk: Sketch, tool: Tool3, p: V3, from?: V3): string | unde
     if (ji >= 0) sk.joints.splice(ji, 1);
     else {
       const bi = bodiesAt3(sk, p).at(-1);
-      if (bi === undefined) return 'Nada aqui para apagar.';
+      if (bi === undefined) return tr('Nada aqui para apagar.', 'Nothing here to delete.');
       removeBody(sk, bi);
     }
   }

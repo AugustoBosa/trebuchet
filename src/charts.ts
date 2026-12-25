@@ -1,3 +1,4 @@
+import { tr } from './i18n';
 import { br } from './labels';
 // Minimal time-series line chart on canvas: recessive grid, 2px lines, legend with values at the cursor.
 export interface Series {
@@ -19,15 +20,15 @@ export interface ChartSpec {
 export const FONT = "Bahnschrift, 'DIN Alternate', 'D-DIN', Barlow, system-ui, sans-serif";
 export const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-// CSS height in px; the height attribute becomes the hi-DPI backing size, so the layout value is kept in data-h
-export const cssHeight = (c: HTMLCanvasElement) => Number((c.dataset.h ??= c.getAttribute('height')!));
+// CSS height in px: a .fill canvas takes its box's; for the others the height attribute becomes the hi-DPI backing size, so the layout value is kept in data-h
+export const cssHeight = (c: HTMLCanvasElement) => (c.classList.contains('fill') ? c.clientHeight : Number((c.dataset.h ??= c.getAttribute('height')!)));
 // before its first draw a width:100% canvas keeps the 300×h intrinsic ratio (≈1000 px tall on desktop): pin the height at load
-export const sizeCanvases = () => document.querySelectorAll('canvas').forEach((c) => (c.style.height = `${cssHeight(c)}px`));
+export const sizeCanvases = () => document.querySelectorAll<HTMLCanvasElement>('canvas:not(.fill)').forEach((c) => (c.style.height = `${cssHeight(c)}px`));
 
 export function fitCanvas(c: HTMLCanvasElement) {
   const dpr = window.devicePixelRatio || 1;
   const h = cssHeight(c);
-  c.style.height = `${h}px`;
+  if (!c.classList.contains('fill')) c.style.height = `${h}px`;
   c.width = c.clientWidth * dpr;
   c.height = h * dpr;
   const g = c.getContext('2d')!;
@@ -52,6 +53,7 @@ export function timeAt(c: HTMLCanvasElement, spec: ChartSpec, clientX: number) {
 }
 
 export function drawChart(c: HTMLCanvasElement, spec: ChartSpec, cursor?: number) {
+  if (!c.clientWidth) return; // in a closed panel
   const { g, w, h } = fitCanvas(c);
   const muted = css('--muted');
   const ink = css('--ink');
@@ -74,7 +76,7 @@ export function drawChart(c: HTMLCanvasElement, spec: ChartSpec, cursor?: number
   g.textBaseline = 'middle';
   for (let v = Math.ceil(yMin / step) * step; v <= yMax + 1e-9; v += step) {
     g.beginPath(); g.moveTo(PAD.l, Y(v)); g.lineTo(w - PAD.r, Y(v)); g.stroke();
-    g.fillText(br(v), PAD.l - 6, Y(v));
+    g.fillText(br(Math.abs(v) < 1e-9 ? 0 : v), PAD.l - 6, Y(v));
   }
   g.textAlign = 'center';
   g.textBaseline = 'top';
@@ -87,7 +89,7 @@ export function drawChart(c: HTMLCanvasElement, spec: ChartSpec, cursor?: number
     g.beginPath(); g.moveTo(X(spec.marker), PAD.t); g.lineTo(X(spec.marker), h - PAD.b); g.stroke();
     g.setLineDash([]);
     g.textAlign = 'left';
-    g.fillText(spec.markerLabel ?? 'liberação', X(spec.marker) + 4, PAD.t);
+    g.fillText(spec.markerLabel ?? tr('liberação', 'release'), X(spec.marker) + 4, PAD.t);
   }
 
   g.lineWidth = 2;
@@ -110,7 +112,7 @@ export function drawChart(c: HTMLCanvasElement, spec: ChartSpec, cursor?: number
   g.font = '12px ' + FONT;
   for (const s of spec.series) {
     const v = s.values[i];
-    const label = i >= 0 ? `${s.label}: ${Math.abs(v) < 5e-3 ? '0' : +v.toPrecision(3)}` : s.label;
+    const label = i >= 0 ? `${s.label}: ${Math.abs(v) < 5e-3 ? '0' : br(+v.toPrecision(3))}` : s.label;
     if (spec.series.length > 1) {
       g.fillStyle = s.color;
       g.fillRect(lx, 24, 12, 8);
@@ -152,6 +154,7 @@ export interface HeatSpec {
   xLabel: string;
   yLabel: string;
   current: [number, number];
+  hint?: string; // what a click on a cell does
 }
 
 const HPAD = { l: 56, r: 70, t: 30, b: 40 };
@@ -229,8 +232,8 @@ export function drawHeatmap(c: HTMLCanvasElement, s: HeatSpec, hover?: [number, 
   g.font = '600 13px ' + FONT;
   g.textBaseline = 'middle';
   const info = hover
-    ? `${s.xLabel} ${+s.xs[hover[0]].toPrecision(4)}, ${s.yLabel} ${+s.ys[hover[1]].toPrecision(4)} → ${+s.z[hover[1]][hover[0]].toPrecision(4)} ${s.unit} (clique para aplicar)`
-    : `${s.title} (${s.unit}) — contorno = melhor; círculo = design atual`;
+    ? `${s.xLabel} ${br(s.xs[hover[0]])}, ${s.yLabel} ${br(s.ys[hover[1]])} → ${br(s.z[hover[1]][hover[0]])} ${s.unit}${s.hint ? ` (${s.hint})` : ''}`
+    : `${s.title} (${s.unit}) · ${tr('contorno = melhor; círculo = design atual', 'outline = best; circle = current design')}`;
   g.fillText(info, HPAD.l, 14);
   if (hover) {
     g.strokeStyle = ink;

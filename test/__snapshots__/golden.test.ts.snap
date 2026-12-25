@@ -1,0 +1,155 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`f2k: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 31944.06,
+  "axle3": 31944.11,
+  "efficiency": 0.6985719,
+  "efficiency3": 0.6985731,
+  "range": 295.0303,
+  "range3": 295.0308,
+}
+`;
+
+exports[`faka: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 142088.5,
+  "axle3": 142088.5,
+  "efficiency": 0.8488224,
+  "efficiency3": 0.8488224,
+  "range": 497.9149,
+  "range3": 497.9149,
+}
+`;
+
+exports[`fet: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 29423.39,
+  "axle3": 29423.39,
+  "efficiency": 0.8151006,
+  "efficiency3": 0.8151006,
+  "range": 257.1697,
+  "range3": 257.1697,
+}
+`;
+
+exports[`fiffer: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 91149.02,
+  "axle3": 91149.02,
+  "efficiency": 0.8654072,
+  "efficiency3": 0.8654072,
+  "range": 664.9535,
+  "range3": 664.9535,
+}
+`;
+
+exports[`fixed: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 23013.8,
+  "axle3": 23013.8,
+  "efficiency": 0.5623923,
+  "efficiency3": 0.5623923,
+  "range": 183.7719,
+  "range3": 183.7719,
+}
+`;
+
+exports[`floating: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 28929.55,
+  "axle3": 28929.55,
+  "efficiency": 0.8184081,
+  "efficiency3": 0.8184081,
+  "range": 257.6507,
+  "range3": 257.6507,
+}
+`;
+
+exports[`hinged: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 61038.69,
+  "axle3": 61038.69,
+  "efficiency": 0.791108,
+  "efficiency3": 0.791108,
+  "range": 224.5697,
+  "range3": 224.5697,
+}
+`;
+
+exports[`ka: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 259159.2,
+  "axle3": 259159.2,
+  "efficiency": 0.616862,
+  "efficiency3": 0.616862,
+  "range": 377.3801,
+  "range3": 377.3801,
+}
+`;
+
+exports[`murlin: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 61744,
+  "axle3": 61744,
+  "efficiency": 0.7186538,
+  "efficiency3": 0.7186538,
+  "range": 313.253,
+  "range3": 313.253,
+}
+`;
+
+exports[`spring: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 19267.54,
+  "axle3": 19267.54,
+  "efficiency": 0.8313709,
+  "efficiency3": 0.8313709,
+  "range": 229.1691,
+  "range3": 229.1691,
+}
+`;
+
+exports[`traction: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 10968.6,
+  "axle3": 10968.6,
+  "efficiency": 0.8617489,
+  "efficiency3": 0.8617489,
+  "range": 217.1251,
+  "range3": 217.1251,
+}
+`;
+
+exports[`walking: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 597.6278,
+  "axle3": 597.6278,
+  "efficiency": 0.7087062,
+  "efficiency3": 0.7087062,
+  "range": 68.70611,
+  "range3": 68.70611,
+}
+`;
+
+exports[`wheel: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 43554.92,
+  "axle3": 43554.92,
+  "efficiency": 0.9437657,
+  "efficiency3": 0.9437657,
+  "range": 269.7708,
+  "range3": 269.7708,
+}
+`;
+
+exports[`whipper: range, efficiency and axle peak do not move 1`] = `
+{
+  "axle": 34594.06,
+  "axle3": 34594.06,
+  "efficiency": 0.7310326,
+  "efficiency3": 0.7310326,
+  "range": 395.3839,
+  "range3": 395.3839,
+}
+`;

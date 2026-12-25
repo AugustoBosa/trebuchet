@@ -118,7 +118,7 @@ export function buildFiffer(p: Params, x: { slingLB?: number; pinLB?: number; ti
     body('elo superior', upper, upperAng, [F.hanger, knee]),
     body('elo inferior', lower, lowerAng, [cockedCw, knee]),
     body('biela', connector, connAng, [shortEnd, knee]),
-    body('rampa', ramp, rampAng, [F.hinge, cockedCw]),
+    { ...body('rampa', ramp, rampAng, [F.hinge, cockedCw]), massElsewhere: true },
   ];
   const ARM = 0, PROJ = 1, SHORT = 2, CW = 3, UP = 4, LOW = 5, CON = 6, RAMP = 7;
   const A = (i: number) => bodies[i].angle;

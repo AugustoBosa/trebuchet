@@ -1,10 +1,13 @@
 // Free-form design ("sketch"): everything in world coordinates at the cocked pose.
 // compile() turns it into a Mechanism for the solver; toSketch() goes the other way for presets.
+import { tr } from './i18n';
 import { jointRows } from './physics/constraints';
-import type { Body, Joint, Mechanism, Vec } from './physics/model';
+import type { Body, Flex, Joint, Mechanism, Vec } from './physics/model';
 import { initialState, startsActive } from './physics/solver';
 import { segDist, world } from './render';
-import { sanitizeSpec, type PartSpec } from './parts';
+import { sanitizeSpec, sketchOwner, type PartSpec } from './parts';
+import { hangerEst } from './solids';
+import { pushOf } from './assembly';
 
 export type Role = 'projectile' | 'counterweight';
 // depth (m, +z, across the machine) of a point, edited in the 3D view; absent = 0, the 2D plane
@@ -12,12 +15,13 @@ export type Depth = Partial<Record<'a' | 'b' | 'c' | 'at' | 'pa' | 'pb', number>
 export type SBody = (
   | { kind: 'rod'; name: string; a: Vec; b: Vec; mass: number }
   | { kind: 'disk'; name: string; c: Vec; r: number; mass: number; role?: Role }
-) & { z?: Depth; spec?: PartSpec };
+) & { z?: Depth; spec?: PartSpec; k?: number }; // k: inertia ÷ that of an even bar or disk (a real part heavier at one end)
 export type SJoint = (
   | { kind: 'pin' | 'weld'; at: Vec; a: number; b: number | 'ground'; mu?: number; radius?: number; pitch?: number; yaw?: number } // pitch/yaw (°): a pin's axis tilted out of the across direction, 3D only
   | { kind: 'rope'; a: number; pa: Vec; b: number | 'ground'; pb: Vec }
   | { kind: 'slider'; a: number; at: Vec; dir: Vec; mu?: number } // mu: rolling resistance Crr of its wheels
   | { kind: 'pull'; a: number; at: Vec; force: number; stroke: number } // crew rope pulled straight down
+  | { kind: 'load'; a: number; at: Vec; force: number; angle: number } // a constant push (N), direction fixed in the world (°, 0 = forward, −90 = down)
   | { kind: 'stop'; a: number; b: number | 'ground'; at: Vec } // a rests against b at `at`: may lift off, never pass through
   | { kind: 'foot'; a: number; at: Vec } // spiked foot on the ground at `at`: no slip, may lift off
   | { kind: 'spike'; a: number; at: Vec } // spikes in the air: plant (become a foot) wherever they touch the ground
@@ -25,7 +29,7 @@ export type SJoint = (
   | { kind: 'floor'; a: number; at: Vec; y: number; mu?: number } // the body point at `at` can't go below height y (a track or the ground to land on); mu: friction there
   | { kind: 'spring'; a: number; at: Vec; anchor: Vec; k: number; rest: number } // spring from the body point to a ground anchor
   | { kind: 'cam'; a: number; b: number; at: Vec; r0: number; r1: number; span: number; over?: Vec } // drum on body b centered at `at`, its rope holding counterweight a (from a pulley at `over`, if any)
-) & { z?: Depth; spec?: PartSpec }; // spec: material / section / diameter from the part card
+) & { z?: Depth; spec?: PartSpec; frame?: PartSpec }; // spec: material / section / diameter from the part card; frame: of the legs under a ground pin, or of a drum's pulley tower
 
 export interface Sketch {
   bodies: SBody[];
@@ -35,9 +39,11 @@ export interface Sketch {
   dragCd: number;
   troughMu: number;
   restitution?: number; // e of the parts' impacts (0 = they thud)
+  flex?: Flex[]; // torsion springs between bodies (an elastic beam cut into rigid pieces)
   slingMass?: number; // kg, pouch + cords: swing with the projectile, stay behind at release (Params.slingMass)
 }
 
+export const isJoint = (j: SJoint) => j.kind !== 'pull' && j.kind !== 'spring' && j.kind !== 'load'; // the others become forces, not constraints
 export const emptySketch = (): Sketch => ({ bodies: [], joints: [], releaseDeg: 45, airDensity: 1.225, dragCd: 0.47, troughMu: 0.3 });
 
 const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1]];
@@ -79,26 +85,27 @@ export const camDir = (hub: Vec, ropeX: number): 1 | -1 => (ropeX <= hub[0] ? 1 
 
 export function compile(sk: Sketch): Mechanism {
   const projectile = sk.bodies.findIndex((b) => b.kind === 'disk' && b.role === 'projectile');
-  if (projectile < 0) throw new Error('Falta o projétil: use a ferramenta "Projétil".');
+  if (projectile < 0) throw new Error(tr('Falta o projétil: use a ferramenta "Projétil".', 'The projectile is missing: use the "Projectile" tool.'));
   const loose = detachedJoints(sk).length;
-  if (loose) throw new Error(`${loose} conexão(ões) solta(s), marcada(s) em vermelho: o ponto da junta não toca a peça. Arraste-o de volta ou apague a junta.`);
+  if (loose) throw new Error(tr('{n} conexão(ões) solta(s), marcada(s) em vermelho: o ponto da junta não toca a peça. Arraste-o de volta ou apague a junta.', '{n} loose connection(s), marked in red: the joint point does not touch the part. Drag it back or delete the joint.', { n: loose }));
   const pouch = Math.max(0, sk.slingMass ?? 0);
   const bodies: Body[] = sk.bodies.map((b, i) => {
     const { pos, angle } = pose(b);
     if (b.kind === 'rod') {
       const L = dist(b.a, b.b);
-      return { name: b.name, mass: b.mass, inertia: (b.mass * L * L) / 12, pos, angle, shape: { kind: 'rod', length: L } };
+      return { name: b.name, mass: b.mass, inertia: ((b.k ?? 1) * b.mass * L * L) / 12, pos, angle, shape: { kind: 'rod', length: L } };
     }
-    return { name: b.name, mass: b.mass + (i === projectile ? pouch : 0), inertia: (b.role === 'projectile' ? 0.4 : 0.5) * b.mass * b.r * b.r, pos, angle, shape: { kind: 'disk', radius: b.r } };
+    return { name: b.name, mass: b.mass + (i === projectile ? pouch : 0), inertia: (b.k ?? 1) * (b.role === 'projectile' ? 0.4 : 0.5) * b.mass * b.r * b.r, pos, angle, shape: { kind: 'disk', radius: b.r } };
   });
   const loc = (i: number | 'ground', w: Vec): Vec => (i === 'ground' ? w : toLocal(sk.bodies[i], w));
   const pulls = sk.joints.flatMap((j) =>
     j.kind === 'pull' ? [{ body: j.a, local: loc(j.a, j.at), force: j.force, untilY: Math.max(0, j.at[1] - j.stroke) }] : []);
+  const loads = sk.joints.flatMap((j) => (j.kind === 'load' ? [{ body: j.a, local: loc(j.a, j.at), F: pushOf(j.force, j.angle) }] : []));
   const springs = sk.joints.flatMap((j) => (j.kind === 'spring' ? [{ body: j.a, local: loc(j.a, j.at), anchor: j.anchor, k: j.k, rest: j.rest }] : []));
-  const joints: Joint[] = sk.joints.filter((j): j is Exclude<SJoint, { kind: 'pull' | 'spring' }> => j.kind !== 'pull' && j.kind !== 'spring').map((j): Joint => {
+  const joints: Joint[] = sk.joints.filter((j): j is Exclude<SJoint, { kind: 'pull' | 'spring' | 'load' }> => isJoint(j)).map((j): Joint => {
     switch (j.kind) {
       case 'pin':
-        return { kind: 'pin', a: j.a, pa: loc(j.a, j.at), b: j.b, pb: loc(j.b, j.at), ...(j.mu ? { friction: { mu: j.mu, radius: j.radius ?? 0.05 } } : {}) };
+        return { kind: 'pin', a: j.a, pa: loc(j.a, j.at), b: j.b, pb: loc(j.b, j.at), ...(j.mu || j.radius ? { friction: { mu: j.mu ?? 0, radius: j.radius ?? 0.05 } } : {}) };
       case 'weld':
         return { kind: 'weld', a: j.a, pa: loc(j.a, j.at), b: j.b, pb: loc(j.b, j.at), angle: bodies[j.a].angle - (j.b === 'ground' ? 0 : bodies[j.b].angle) };
       case 'rope':
@@ -128,13 +135,13 @@ export function compile(sk: Sketch): Mechanism {
     }
   });
   const sling = joints.findIndex((j) => j.kind === 'rope' && (j.a === projectile || j.b === projectile));
-  if (sling < 0) throw new Error('Ligue o projétil ao braço com uma corda (a funda).');
+  if (sling < 0) throw new Error(tr('Ligue o projétil ao braço com uma corda (a funda).', 'Link the projectile to the arm with a rope (the sling).'));
   const p = sk.bodies[projectile] as Extract<SBody, { kind: 'disk' }>;
   // trough under the projectile: active if it starts on the ground, open (it can land later) if it hangs
   joints.push({ kind: 'floor', a: projectile, pa: [0, 0], y: p.c[1] - p.r < ON_GROUND ? p.c[1] : p.r, mu: sk.troughMu });
   const cw = sk.bodies.findIndex((b) => b.kind === 'disk' && b.role === 'counterweight');
   const axle = joints.findIndex((j) => (j.kind === 'pin' && j.b === 'ground') || j.kind === 'slider');
-  return {
+  const m: Mechanism = {
     bodies,
     joints,
     projectile,
@@ -143,11 +150,15 @@ export function compile(sk: Sketch): Mechanism {
     ...(cw >= 0 ? { counterweight: cw } : {}),
     ...(pulls.length ? { pulls } : {}),
     ...(springs.length ? { springs } : {}),
+    ...(loads.length ? { loads } : {}),
     releaseAngle: (sk.releaseDeg * Math.PI) / 180,
     air: { density: sk.airDensity, cd: sk.dragCd },
     ...(sk.restitution ? { restitution: Math.min(0.95, Math.max(0, sk.restitution)) } : {}),
     ...(pouch ? { pouch } : {}),
+    ...(sk.flex?.length ? { flex: sk.flex } : {}),
   };
+  m.own = sketchOwner(sk, m);
+  return m;
 }
 
 // Degrees of freedom from the rank of the constraint Jacobian at the start pose.
@@ -188,13 +199,14 @@ export function analyze(m: Mechanism) {
 // Preset → sketch.
 export function toSketch(m: Mechanism, extra: { troughMu: number }): Sketch {
   const q = initialState(m).q;
+  const uneven = (inertia: number, even: number) => (Math.abs(inertia / even - 1) > 1e-6 ? { k: inertia / even } : {});
   const bodies: SBody[] = m.bodies.map((b, i) => {
     if (b.shape.kind === 'rod') {
       const L = b.shape.length / 2;
-      return { kind: 'rod', name: b.name, a: world(q, i, [-L, 0]), b: world(q, i, [L, 0]), mass: b.mass };
+      return { kind: 'rod', name: b.name, a: world(q, i, [-L, 0]), b: world(q, i, [L, 0]), mass: b.mass, ...uneven(b.inertia, (b.mass * L * L) / 3) };
     }
     const role: Role | undefined = i === m.projectile ? 'projectile' : i === m.counterweight ? 'counterweight' : undefined;
-    return { kind: 'disk', name: b.name, c: [b.pos[0], b.pos[1]], r: b.shape.radius, mass: b.mass - (i === m.projectile ? m.pouch ?? 0 : 0), ...(role ? { role } : {}) };
+    return { kind: 'disk', name: b.name, c: [b.pos[0], b.pos[1]], r: b.shape.radius, mass: b.mass - (i === m.projectile ? m.pouch ?? 0 : 0), ...(role ? { role } : {}), ...(role === 'projectile' ? {} : uneven(b.inertia, 0.5 * b.mass * b.shape.radius ** 2)) };
   });
   const w = (i: number | 'ground', p: Vec): Vec => (i === 'ground' ? [p[0], p[1]] : world(q, i, p));
   const hangers: SJoint[] = [];
@@ -202,7 +214,7 @@ export function toSketch(m: Mechanism, extra: { troughMu: number }): Sketch {
   const via = (i: number | 'ground', p: Vec): number | 'ground' => {
     const b = bodies[i as number];
     if (i === 'ground' || b.kind !== 'disk' || Math.hypot(p[0], p[1]) <= b.r) return i;
-    bodies.push({ kind: 'rod', name: 'haste', a: [b.c[0], b.c[1]], b: w(i, p), mass: b.mass * 1e-4 });
+    bodies.push({ kind: 'rod', name: 'haste', a: [b.c[0], b.c[1]], b: w(i, p), mass: b.mass * 1e-4, spec: { mat: 'aco-1020', ...hangerEst(Math.hypot(p[0], p[1])) } });
     const hanger = bodies.length - 1;
     hangers.push({ kind: 'weld', at: [b.c[0], b.c[1]], a: hanger, b: i });
     return hanger;
@@ -242,12 +254,13 @@ export function toSketch(m: Mechanism, extra: { troughMu: number }): Sketch {
     }
   });
   for (const sp of m.springs ?? []) joints.push({ kind: 'spring', a: sp.body, at: w(sp.body, sp.local), anchor: [sp.anchor[0], sp.anchor[1]], k: sp.k, rest: sp.rest });
+  for (const l of m.loads ?? []) joints.push({ kind: 'load', a: l.body, at: w(l.body, l.local), force: Math.hypot(...l.F), angle: (Math.atan2(l.F[1], l.F[0]) * 180) / Math.PI });
   joints.push(...hangers);
   for (const pl of m.pulls ?? []) {
     const at = w(pl.body, pl.local);
     joints.push({ kind: 'pull', a: pl.body, at, force: pl.force, stroke: at[1] - pl.untilY });
   }
-  return { bodies, joints, releaseDeg: (m.releaseAngle * 180) / Math.PI, airDensity: m.air.density, dragCd: m.air.cd, troughMu: extra.troughMu, ...(m.restitution ? { restitution: m.restitution } : {}), ...(m.pouch ? { slingMass: m.pouch } : {}) };
+  return { bodies, joints, releaseDeg: (m.releaseAngle * 180) / Math.PI, airDensity: m.air.density, dragCd: m.air.cd, troughMu: extra.troughMu, ...(m.restitution ? { restitution: m.restitution } : {}), ...(m.pouch ? { slingMass: m.pouch } : {}), ...(m.flex?.length ? { flex: m.flex.map((f) => ({ ...f })) } : {}) };
 }
 
 // Every coordinate in the sketch, so coincident points can be dragged together.
@@ -258,12 +271,22 @@ export function allPoints(sk: Sketch): Vec[] {
   ];
 }
 
+// a copy of a body, without its joints: beside it, or mirrored across the axle's vertical line
+export function copyBody(sk: Sketch, i: number, mirror: boolean): number {
+  const b = structuredClone(sk.bodies[i]), axle = sk.joints.find((j) => j.kind === 'pin' && j.b === 'ground') as { at: Vec } | undefined;
+  const move = (p: Vec): Vec => (mirror ? [2 * (axle?.at[0] ?? 0) - p[0], p[1]] : [p[0] + 0.3, p[1]]);
+  if (b.kind === 'rod') (b.a = move(b.a)), (b.b = move(b.b));
+  else (b.c = move(b.c)), delete b.role; // one projectile, one counterweight
+  return sk.bodies.push(b) - 1;
+}
+
 export function removeBody(sk: Sketch, i: number) {
   sk.bodies.splice(i, 1);
   const re = (k: number | 'ground') => (k === 'ground' ? k : k > i ? k - 1 : k);
   sk.joints = sk.joints
     .filter((j) => j.a !== i && (!('b' in j) || j.b !== i))
     .map((j) => ({ ...j, a: re(j.a) as number, ...('b' in j ? { b: re(j.b) } : {}) }) as SJoint);
+  if (sk.flex) sk.flex = sk.flex.filter((f) => f.a !== i && f.b !== i).map((f) => ({ ...f, a: re(f.a) as number, b: re(f.b) as number }));
 }
 
 // Untrusted JSON → Sketch: keep only well-formed numbers, indices in range, known kinds.
@@ -291,6 +314,8 @@ export function sanitizeSketch(raw: unknown): Sketch {
     }
     const spec = sanitizeSpec((b as { spec?: unknown })?.spec);
     if (spec && sk.bodies.length > n0) sk.bodies[n0].spec = spec;
+    const k = num((b as { k?: unknown })?.k, 0);
+    if (k > 0 && sk.bodies.length > n0) sk.bodies[n0].k = Math.min(100, Math.max(0.01, k));
   }
   const n = sk.bodies.length;
   const idx = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 && (v as number) < n ? (v as number) : -1);
@@ -303,7 +328,7 @@ export function sanitizeSketch(raw: unknown): Sketch {
       const b = ref(j.b);
       if (b === -1) continue;
       const tilt = j.kind === 'pin' ? Object.fromEntries((['pitch', 'yaw'] as const).flatMap((k) => (num(j[k], 0) ? [[k, Math.max(-45, Math.min(45, num(j[k], 0)))]] : []))) : {};
-      sk.joints.push({ kind: j.kind, at: vec(j.at), a, b, ...(j.kind === 'pin' && j.mu ? { mu: Math.max(0, num(j.mu, 0)), radius: pos(j.radius, 0.05) } : {}), ...tilt });
+      sk.joints.push({ kind: j.kind, at: vec(j.at), a, b, ...(j.kind === 'pin' && (j.mu || j.radius) ? { mu: Math.max(0, num(j.mu, 0)), radius: pos(j.radius, 0.05) } : {}), ...tilt });
     } else if (j.kind === 'rope') {
       const b = ref(j.b);
       if (b !== -1) sk.joints.push({ kind: 'rope', a, pa: vec(j.pa), b, pb: vec(j.pb) });
@@ -312,6 +337,8 @@ export function sanitizeSketch(raw: unknown): Sketch {
       if (dir[0] || dir[1]) sk.joints.push({ kind: 'slider', a, at: vec(j.at), dir });
     } else if (j.kind === 'pull') {
       sk.joints.push({ kind: 'pull', a, at: vec(j.at), force: pos(j.force, 8000), stroke: pos(j.stroke, 2) });
+    } else if (j.kind === 'load') {
+      sk.joints.push({ kind: 'load', a, at: vec(j.at), force: Math.min(1e7, Math.max(0, num(j.force, 100))), angle: num(j.angle, -90) });
     } else if (j.kind === 'foot') {
       sk.joints.push({ kind: 'foot', a, at: vec(j.at) });
     } else if (j.kind === 'stop') {
@@ -334,6 +361,8 @@ export function sanitizeSketch(raw: unknown): Sketch {
       Object.assign(out, depth(j.z));
       const spec = sanitizeSpec((j as { spec?: unknown }).spec);
       if (spec) out.spec = spec;
+      const frame = sanitizeSpec((j as { frame?: unknown }).frame);
+      if (frame) out.frame = frame;
       const mu = num((j as { mu?: unknown }).mu, 0); // wheels' rolling resistance / a landing floor's friction
       if ((out.kind === 'slider' || out.kind === 'roller' || out.kind === 'floor') && mu > 0) out.mu = Math.min(1, mu);
     }
@@ -346,5 +375,7 @@ export function sanitizeSketch(raw: unknown): Sketch {
   if (e) sk.restitution = e;
   const sm = Math.max(0, num(r.slingMass, 0));
   if (sm) sk.slingMass = sm;
+  const flex = (Array.isArray(r.flex) ? r.flex : []).flatMap((f) => (idx(f?.a) >= 0 && idx(f.b) >= 0 && f.a !== f.b && num(f.k, 0) > 0 ? [{ a: f.a, b: f.b, k: f.k, angle: num(f.angle, 0) }] : []));
+  if (flex.length) sk.flex = flex;
   return sk;
 }
