@@ -25,7 +25,7 @@ import { addMats, barMat } from './materials';
 import { mountOptimizer } from './optimizer-ui';
 import { type Mechanism, type Vec } from './physics/model';
 import { frameAt, initialState, simulate, stillResult, type Result } from './physics/solver';
-import { build, defaults, defaultsFor, geometry, KINDS, type Kind, type Params } from './presets';
+import { build, defaults, defaultsFor, defaultSpec, geometry, KINDS, type Kind, type Params } from './presets';
 import { anchorOf, drawMachine, flightPos, partAt, world, type Bounds, type View } from './render';
 import { presetSpecs, sketchSpecs, checksFor, keepSpecs, mechToSketch, NEW_MAT, presetOwner, presetParts, sketchParts, type Checks, type Input, type Part, type Spec } from './parts';
 import { assess, byPart, type Assessment, type Mode, type Specs, barOf, partOf } from './structure';
@@ -344,7 +344,7 @@ function design(): Design {
 }
 
 // --- parts: the tree, the drawing and the card share one selection ---
-let spec: Spec = {}; // presets: material / section per part id (saved with the design)
+let spec: Spec = defaultSpec('hinged'); // presets: material / section per part id (saved with the design)
 let edits: Edits = noEdits(); // presets: parts added to the machine and taken off it
 let prices: Prices = {};
 let hidden = new Set<string>(); // part ids not drawn (a matter of viewing: not saved)
@@ -1157,7 +1157,7 @@ kindSel.addEventListener('change', () => {
   // own geometry (whipper, walking, MURLIN…) they would break the other machine: load the new kind's values instead.
   const prev = kindSel.dataset.prev as Kind | 'free' | undefined;
   const next = kindSel.value as Kind;
-  if (!isFree() && (!prev || prev === 'free' || KINDS[prev].preset || KINDS[next].preset)) Object.assign(params, defaultsFor(next)), (spec = {}), (edits = noEdits());
+  if (!isFree() && (!prev || prev === 'free' || KINDS[prev].preset || KINDS[next].preset)) Object.assign(params, defaultsFor(next)), (spec = defaultSpec(next)), (edits = noEdits());
   edits.removed = []; // they were the other machine's
   hidden.clear();
   zoom2 = lastPart = undefined;
@@ -1385,6 +1385,7 @@ if (linked) load(linked);
 else if (want && want in KINDS) {
   kindSel.value = want;
   Object.assign(params, defaultsFor(want));
+  spec = defaultSpec(want);
   buildForm();
   run();
 } else if (saved) load(saved);

@@ -1,6 +1,6 @@
 import { tr } from './i18n';
 import { RANGES } from './labels';
-import { defaults, KINDS, type Kind, type Params } from './presets';
+import { defaults, defaultsFor, defaultSpec, KINDS, type Kind, type Params } from './presets';
 import { sanitizeSketch, type Sketch } from './sketch';
 import { sanitizeSpec, type Spec } from './parts';
 import { sanitizeEdits, type Edits } from './assembly';
@@ -67,6 +67,8 @@ export function sanitize(raw: unknown): Design {
     if (s && /^([a-z]{2,8}|b:\d{1,3})$/.test(id)) spec[id] = s;
   }
   const edits = sanitizeEdits(d.edits);
+  // a ready machine kept untouched from before they came with parts that hold: it gets them too (same mass, same shot)
+  if (!Object.keys(spec).length && !edits.added.length && !edits.removed.length && JSON.stringify(params) === JSON.stringify(defaultsFor(d.kind))) Object.assign(spec, defaultSpec(d.kind));
   return { version: 2, name, kind: d.kind, params, ...(edits.added.length || edits.removed.length ? { edits } : {}), ...extra, ...usedMats([spec, edits]), ...(Object.keys(spec).length ? { spec } : {}), ...(breakMode ? { breakMode } : {}) };
 }
 

@@ -22,6 +22,7 @@ Precisa de Node 20.19+ ou 22.12+ (exigência do Vite 8; o CI usa o 22).
 - **Solver próprio** com restrições, contatos unilaterais (cordas que afrouxam, pés que descolam, rodas que pousam), atrito de mancal, arrasto, vento e funda com massa (bolsa + cordas, que ficam na funda na soltura). A versão 3D dá dispersão (elipses de 1σ/2σ), desvio lateral e exportação glb/stl.
 - **Otimizador** (Nelder–Mead de 8 partidas em paralelo): alcance, eficiência, distância-alvo (e contrapeso mínimo para ela), desvio lateral e alcance robusto; braço de comprimento total fixo; varredura de material × bitola; fronteira alcance × força no eixo; teto de força na funda (projétil frágil); "What If" que compara a varredura com o melhor ângulo de soltura.
 - **Estrutura:** toda peça é verificada, com mapa de tensões e gráficos N, V e M; as peças quebram durante o tiro e os pedaços seguem (ruptura ou critério de projeto NBR 8800 / madeira), com 27 madeiras (24 do IPT, mais Ipê e Cumaru do CIRAD e Maçaranduba pela EN 408), aços, alumínios e cordas.
+- **Máquinas prontas:** toda peça das 14 aguenta pelo menos o dobro do que o próprio tiro exige, no critério de ruptura (`test/presets-hold.test.ts`); o critério de projeto é mais exigente, e a maioria não o atende.
 - **Prancha A4/A3:** três vistas em escala, cotas, lista de materiais e carimbo, em SVG ou PDF pela impressão do navegador.
 - **DXF:** desenho de corte de cada barra em milímetros, com os furos dos pinos.
 - **Comparar projetos:** dois projetos lado a lado, com números e trajetórias.

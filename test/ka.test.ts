@@ -9,7 +9,7 @@ it('King Arthur: mesma estrutura do articulado, contrapeso em pé → muito mais
   const h = simulate(build('hinged', defaults), { afterRelease: 0 });
   expect(k.error).toBeUndefined();
   expect(k.inputEnergy).toBeGreaterThan(2 * h.inputEnergy); // falls from on top of the hinge, not from below it
-  expect(k.range).toBeGreaterThan(1.4 * h.range);
+  expect(k.range).toBeGreaterThan(1.3 * h.range);
   expect(k.efficiency).toBeLessThan(h.efficiency);
 });
 

@@ -36,7 +36,14 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(-
 #zoo span { display: block; padding: 10px 24px 0 14px; font-weight: 600; }
 #zoo small { display: block; min-height: 1.5em; font-size: 14px; font-weight: 400; color: var(--muted); }
 .build { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: clamp(28px, 5vw, 72px); align-items: center; margin-top: 40px; }
-.build img { display: block; width: 100%; aspect-ratio: 420 / 297; background: #fff; border: 1.5px solid var(--ink); }
+.build figure { margin: 0; }
+.build figcaption { margin-top: 12px; color: var(--muted); }
+#three { aspect-ratio: 345 / 127; }
+#three svg { display: block; width: 100%; }
+#three path { stroke: var(--ink); stroke-width: .8; }
+#three polyline { fill: none; stroke: var(--accent); stroke-width: 1.2; }
+#three circle { fill: var(--accent); }
+#three text { fill: var(--ink); font-size: 8px; font-weight: 600; text-anchor: middle; }
 .steps { display: grid; gap: 24px; margin: 0; padding: 0; list-style: none; counter-reset: s; }
 .steps li { counter-increment: s; display: grid; grid-template-columns: 40px 1fr; column-gap: 8px; }
 .steps li::before { content: counter(s); grid-row: span 2; font-size: 2rem; line-height: 1; font-weight: 700; font-stretch: 80%; color: var(--accent); }
@@ -61,4 +68,5 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(-
   .hero h1 { font-size: 2.35rem; }
   #zoo svg { height: 260px; }
   .build, .themes a { grid-template-columns: minmax(0, 1fr); }
+  #three text { font-size: 12px; }
 }

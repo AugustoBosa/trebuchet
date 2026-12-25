@@ -13,12 +13,12 @@ exports[`f2k: range, efficiency and axle peak do not move 1`] = `
 
 exports[`faka: range, efficiency and axle peak do not move 1`] = `
 {
-  "axle": 142088.5,
-  "axle3": 142088.5,
-  "efficiency": 0.8488224,
-  "efficiency3": 0.8488224,
-  "range": 497.9149,
-  "range3": 497.9149,
+  "axle": 76779.58,
+  "axle3": 76779.58,
+  "efficiency": 0.7015633,
+  "efficiency3": 0.7015633,
+  "range": 380.7182,
+  "range3": 380.7182,
 }
 `;
 
@@ -79,12 +79,12 @@ exports[`hinged: range, efficiency and axle peak do not move 1`] = `
 
 exports[`ka: range, efficiency and axle peak do not move 1`] = `
 {
-  "axle": 259159.2,
-  "axle3": 259159.2,
-  "efficiency": 0.616862,
-  "efficiency3": 0.616862,
-  "range": 377.3801,
-  "range3": 377.3801,
+  "axle": 173792.5,
+  "axle3": 173792.5,
+  "efficiency": 0.4646988,
+  "efficiency3": 0.4646988,
+  "range": 303.7957,
+  "range3": 303.7957,
 }
 `;
 

@@ -22,6 +22,7 @@ Requires Node 20.19+ or 22.12+ (Vite 8 requirement; CI uses 22).
 - **Custom solver** with constraints, unilateral contacts (ropes that go slack, feet that lift off, wheels that land), bearing friction, drag, wind and a sling with mass (pouch + ropes, which stay with the sling at release). The 3D version gives dispersion (1σ/2σ ellipses), lateral deviation and glb/stl export.
 - **Optimizer** (Nelder–Mead, 8 parallel starts): range, efficiency, target distance (and minimum counterweight for it), lateral deviation and robust range; fixed total arm length; material × gauge sweep; range × axle force frontier; sling force ceiling (fragile projectile); "What If" comparing the sweep with the best release angle.
 - **Structure:** every part is checked, with a stress map and N, V and M diagrams; parts break during the shot and the pieces keep moving (ultimate strength or NBR 8800 / timber design criteria), with 27 woods (24 from IPT, plus Ipê and Cumaru from CIRAD and Maçaranduba per EN 408), steels, aluminums and ropes.
+- **Ready-made machines:** every part of the 14 holds at least twice what its own shot asks, by the ultimate strength criterion (`test/presets-hold.test.ts`); the design criterion is stricter, and most of them do not meet it.
 - **A4/A3 drawing sheet:** three views to scale, dimensions, parts list and title block, as SVG or as PDF through the browser's print dialog.
 - **DXF:** cutting drawing of each bar in millimeters, with the pin holes.
 - **Compare projects:** two projects side by side, with numbers and trajectories.

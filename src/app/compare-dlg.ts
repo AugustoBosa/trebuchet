@@ -10,7 +10,7 @@ import type { Mechanism } from '../physics/model';
 import { presetSpecs, sketchSpecs } from '../parts';
 import { lift } from '../physics3d/lift';
 import { solids } from '../sheet';
-import { defaultsFor, KINDS, type Kind } from '../presets';
+import { defaultsFor, defaultSpec, KINDS, type Kind } from '../presets';
 import { drawMachine, type Bounds } from '../render';
 import { compile } from '../sketch';
 import type { SpecOf } from '../solids';
@@ -88,13 +88,13 @@ export function mountCompare(now: () => Design) {
   return () => {
     const cur = now(), saved = listDesigns();
     list = new Map([['now', { ...cur, name: `${cur.name} (${tr('aberto agora', 'open now')})` }], ...saved.map((d, i): [string, Design] => [`s${i}`, d]),
-      ...(Object.keys(KINDS) as Kind[]).map((k): [string, Design] => [`k:${k}`, { version: 2, name: KINDS[k].label, kind: k, params: defaultsFor(k) }])]);
+      ...(Object.keys(KINDS) as Kind[]).map((k): [string, Design] => [`k:${k}`, { version: 2, name: KINDS[k].label, kind: k, params: defaultsFor(k), spec: defaultSpec(k) }])]);
     const group = (label: string, keys: string[]) => (keys.length ? `<optgroup label="${label}">${keys.map((k) => `<option value="${k}">${esc(list.get(k)!.name)}</option>`).join('')}</optgroup>` : '');
     const keys = [...list.keys()], html = `<option value="now">${esc(list.get('now')!.name)}</option>${group(tr('Projetos salvos', 'Saved projects'), keys.filter((k) => k[0] === 's'))}${group(tr('Máquinas prontas', 'Ready-made machines'), keys.filter((k) => k[0] === 'k'))}`;
     sel.forEach((s) => (s.innerHTML = html));
     sel[0].value = 'now';
     // against the first saved one, else the same machine as it comes, else another machine
-    const changed = cur.kind !== 'free' && (cur.spec || cur.edits || JSON.stringify(cur.params) !== JSON.stringify(defaultsFor(cur.kind)));
+    const changed = cur.kind !== 'free' && (cur.edits || JSON.stringify([cur.params, cur.spec]) !== JSON.stringify([defaultsFor(cur.kind), defaultSpec(cur.kind)]));
     sel[1].value = saved.length ? 's0' : changed ? `k:${cur.kind}` : cur.kind === 'fixed' ? 'k:hinged' : 'k:fixed';
     dlg.showModal();
     draw();

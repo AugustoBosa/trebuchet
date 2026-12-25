@@ -3,6 +3,7 @@ import { point } from './physics/constraints';
 import type { Body, Joint, Mechanism, Vec } from './physics/model';
 import { buildFiffer } from './fiffer';
 import { initialState } from './physics/solver';
+import type { PartSpec } from './materials';
 
 // Parameters a user edits; each preset turns them into a Mechanism.
 export const defaults = {
@@ -118,15 +119,16 @@ export const KINDS: Record<Kind, { label: string; info: string; fields: (keyof P
     info: tr('Variante moderna do articulado, "super escorada": armado com o braço longo quase na vertical para baixo e a haste do contrapeso em pé sobre a ponta do braço curto, travada nele. Ao soltar, o contrapeso tomba do alto: a queda é muito maior que a do articulado comum com a mesma estrutura, e pouco contrapeso joga longe. Difícil de armar e de ajustar. Armado aqui com a haste 2° à frente da vertical; ângulo do braço = quanto a ponta fica atrás da vertical.', 'Modern variant of the hinged type, "over-propped": cocked with the long arm almost straight down and the counterweight hanger standing on the tip of the short arm, locked to it. On release the counterweight topples from the top: the drop is much larger than the ordinary hinged type\'s with the same frame, and a small counterweight throws far. Hard to cock and to tune. Cocked here with the hanger 2° forward of vertical; arm angle = how far the tip sits behind vertical.'),
     fields: [...BASE, 'cwMass', 'cwDensity', 'hingeLength', 'cockDeg', ...SHOT],
     // the hinged's frame (short arm, hanger) raised to fit the hanging long arm; sling/release/arm angle from this
-    // project's optimizer with that frame fixed (≈384 m, η ≈ 58 %, vs 225 m and 79 % for the default hinged)
-    preset: { pivotHeight: 5.3, cockDeg: 6, slingLength: 6.1, releaseDeg: 38, hingeLength: defaults.hingeLength, shortArm: defaults.shortArm, longArm: defaults.longArm },
+    // project's optimizer with that frame fixed and an arm that survives it, twice as heavy as the hinged's
+    // (≈304 m, η ≈ 46 %, vs 225 m and 79 % for the default hinged)
+    preset: { pivotHeight: 5.3, armMass: 116.8, cockDeg: 5, slingLength: 5.8, releaseDeg: 39, hingeLength: defaults.hingeLength, shortArm: defaults.shortArm, longArm: defaults.longArm },
   },
   faka: {
     label: tr('FAKA (King Arthur flutuante)', 'FAKA (floating King Arthur)'),
-    info: tr('Floating Axle King Arthur (C. Macomber, 2006): o King Arthur com o eixo sobre rodas, livre para rolar para a frente e para trás num trilho no alto da estrutura. Junta a queda enorme do King Arthur com a eficiência do eixo flutuante. No real, nada absorve a energia que sobra: as rodas batem nos batentes e o braço pode descarrilar se o ajuste estiver errado (aqui o trilho não tem fim; no ajuste padrão o eixo rola ~1,3 m).', 'Floating Axle King Arthur (C. Macomber, 2006): the King Arthur with its axle on wheels, free to roll back and forth on a track at the top of the frame. It joins the King Arthur\'s huge drop with the efficiency of a floating axle. In reality nothing absorbs the leftover energy: the wheels hit the stops and the arm can derail if the tuning is wrong (here the track has no end; at the default setting the axle rolls ~1.3 m).'),
+    info: tr('Floating Axle King Arthur (C. Macomber, 2006): o King Arthur com o eixo sobre rodas, livre para rolar para a frente e para trás num trilho no alto da estrutura. Junta a queda enorme do King Arthur com a eficiência do eixo flutuante. No real, nada absorve a energia que sobra: as rodas batem nos batentes e o braço pode descarrilar se o ajuste estiver errado (aqui o trilho não tem fim; no ajuste padrão o eixo rola ~1,7 m).', 'Floating Axle King Arthur (C. Macomber, 2006): the King Arthur with its axle on wheels, free to roll back and forth on a track at the top of the frame. It joins the King Arthur\'s huge drop with the efficiency of a floating axle. In reality nothing absorbs the leftover energy: the wheels hit the stops and the arm can derail if the tuning is wrong (here the track has no end; at the default setting the axle rolls ~1.7 m).'),
     fields: [...BASE, 'cwMass', 'cwDensity', 'hingeLength', 'cockDeg', 'rollCrr', ...SHOT],
-    // King Arthur's frame; sling/release/arm angle re-optimized (≈499 m, η ≈ 85 %; the axle rolls ~1.3 m)
-    preset: { pivotHeight: 5.3, cockDeg: 37, slingLength: 6.2, releaseDeg: 39, hingeLength: defaults.hingeLength, shortArm: defaults.shortArm, longArm: defaults.longArm },
+    // King Arthur's frame; an arm that survives; sling/release/arm angle re-optimized (≈381 m, η ≈ 70 %; the axle rolls ~1.7 m)
+    preset: { pivotHeight: 5.3, armMass: 134.6, cockDeg: 38, slingLength: 5.45, releaseDeg: 38, hingeLength: defaults.hingeLength, shortArm: defaults.shortArm, longArm: defaults.longArm },
   },
   fiffer: {
     label: tr('Fiffer (First in Fright)', 'Fiffer (First in Fright)'),
@@ -143,6 +145,21 @@ export const KINDS: Record<Kind, { label: string; info: string; fields: (keyof P
 };
 
 export const defaultsFor = (kind: Kind): Params => ({ ...defaults, ...KINDS[kind].preset });
+// The parts a ready machine comes with: every one holds at least twice what its own shot asks (test/presets-hold.test.ts).
+// An arm's section weighs what armMass says, so these change the checks and the drawing, not the shot.
+const wood = (b: number, h: number): PartSpec => ({ mat: 'pau-roxo', shape: 'rect', b, h });
+const bar = (d: number): PartSpec => ({ mat: 'aco-1020', shape: 'round', d });
+const SPEC: Record<string, PartSpec> = { arm: wood(0.075, 0.144), hanger: bar(0.032), sling: { mat: 'nylon', d: 0.016 } };
+const SPECS: Partial<Record<Kind, Record<string, PartSpec>>> = {
+  whipper: { arm: wood(0.077, 0.152), frame: { shape: 'rect', b: 0.1, h: 0.1 } },
+  walking: { arm: wood(0.0125, 0.0566), axle: { mat: 'aco-1045' }, sling: { mat: 'nylon', d: 0.004 }, string: { mat: 'nylon', d: 0.004 } },
+  murlin: { arm: wood(0.075, 0.15), tower: { shape: 'rect', b: 0.26, h: 0.26 }, cam: { mat: 'steel', d: 0.022 } },
+  wheel: { arm: wood(0.075, 0.15), cam: { mat: 'steel', d: 0.02 } },
+  ka: { arm: wood(0.1, 0.21), hanger: bar(0.06), frame: { shape: 'rect', b: 0.14, h: 0.14 } },
+  faka: { arm: wood(0.11, 0.22), hanger: bar(0.05) },
+  fiffer: { arm: wood(0.1, 0.1926), frame: { shape: 'rect', b: 0.12, h: 0.12 }, sling: { mat: 'nylon', d: 0.022 } },
+};
+export const defaultSpec = (kind: Kind): Record<string, PartSpec> => structuredClone({ ...SPEC, ...SPECS[kind] });
 
 // Cocked pose. Classic: long arm points back-down (tip on the ground if it reaches), short arm up front.
 // Whipper: long arm points forward, cockDeg above horizontal; the counterweight lies on the arm above the axle.

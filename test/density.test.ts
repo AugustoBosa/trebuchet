@@ -37,7 +37,8 @@ describe('densidade do contrapeso', () => {
   });
 
   // regression guard: the default stone density must leave every preset where CHANGELOG 2026-10-16 recorded it
-  const TABLE: Partial<Record<Kind, number>> = { fixed: 184, hinged: 225, floating: 259, traction: 217, whipper: 395, murlin: 313, wheel: 270, f2k: 296, fet: 258, ka: 377, faka: 499, spring: 229 };
+  // (King Arthur and FAKA: 2026-12-25, with arms that survive the shot)
+  const TABLE: Partial<Record<Kind, number>> = { fixed: 184, hinged: 225, floating: 259, traction: 217, whipper: 395, murlin: 313, wheel: 270, f2k: 296, fet: 258, ka: 304, faka: 381, spring: 229 };
   it.each(Object.keys(TABLE) as Kind[])('%s: alcance do preset inalterado', (k) => {
     const r = simulate(build(k, defaultsFor(k)), { afterRelease: 0 });
     expect(Math.abs(r.range / TABLE[k]! - 1)).toBeLessThan(0.01);
