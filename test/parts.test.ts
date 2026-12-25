@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { simulate } from '../src/physics/solver';
 import { build, defaultsFor, KINDS, type Kind } from '../src/presets';
-import { BAR_MATS, barCheck, mechToSketch, pinCheck, presetOwner, presetParts, ropeCheck, sanitizeSpec, sketchParts, sketchToMech, statusOf, type Spec } from '../src/parts';
+import { BAR_MATS, keepSpecs, mechToSketch, pinCheck, presetOwner, presetParts, ropeCheck, sanitizeSpec, sketchParts, sketchToMech, statusOf, type Spec } from '../src/parts';
+import { presetSpecs, sketchSpecs } from '../src/parts';
+import { assess } from '../src/structure';
 import { compile, toSketch } from '../src/sketch';
 import { partAt, world } from '../src/render';
 import { initialState } from '../src/physics/solver';
@@ -14,13 +16,6 @@ const shot = (k: Kind) => {
 };
 
 describe('verificações (contas à mão)', () => {
-  it('flexão: retângulo 10 × 20 cm sob 21 kN·m', () => {
-    const c = barCheck(21000, 0.1, 0.2, 30e6);
-    expect(c.W).toBeCloseTo((0.1 * 0.2 ** 2) / 6, 12); // 666,7 cm³
-    expect(c.sigma).toBeCloseTo(31.5e6, -3);
-    expect(c.fs).toBeCloseTo(30 / 31.5, 3);
-    expect(statusOf(c.fs)).toBe('fail');
-  });
   it('corda: nylon de 12 mm rompe a ~28 kN', () => {
     expect(ropeCheck(1000, 0.012, 250e6).breaking).toBeCloseTo((250e6 * Math.PI * 0.012 ** 2) / 4, 6);
   });
@@ -179,4 +174,23 @@ describe('ficha com a verificação estrutural', () => {
   it('sanitizeSpec aceita forma, parede e carga de catálogo; troca nomes antigos', () => {
     expect(sanitizeSpec({ mat: 'd40', shape: 'rtube', b: 0.05, h: 0.05, t: 0.002, F: 9000 })).toEqual({ mat: 'euc-citriodora', shape: 'rtube', b: 0.05, h: 0.05, t: 0.002, F: 9000 });
   });
+});
+
+it('copiar para o editor livre leva a ficha de todas as peças, e a segurança do pórtico não muda', () => {
+  for (const k of kinds) {
+    const m = build(k, defaultsFor(k)), sk = toSketch(m, { troughMu: 0 }), ids = new Set(presetOwner(m).values());
+    const spec = Object.fromEntries([...ids, 'frame', 'tower'].map((id, i) => [id, { mat: 'aco-1020', shape: 'rect' as const, b: 0.1 + i / 1000, h: 0.1 }])), at = presetSpecs(m, spec);
+    keepSpecs(sk, m, at);
+    const free = sketchSpecs(sk), fm = compile(sk);
+    m.bodies.forEach((b, i) => b.shape.kind === 'rod' && expect(free(`b:${i}`), `${k} b:${i}`).toEqual(at(`b:${i}`)));
+    const frames = (x: typeof m) => x.joints.flatMap((j, i) => (j.kind === 'pin' && j.b === 'ground' ? [`j:${i}`] : []));
+    expect(frames(fm).map((j) => free(j, 'frame')), k).toEqual(frames(m).map((j) => at(j, 'frame')));
+    const cam = fm.joints.findIndex((j) => j.kind === 'cam');
+    if (cam >= 0) expect(free(`j:${cam}`, 'tower')).toEqual(spec.tower);
+    if (ids.has('hanger')) expect(sk.bodies.find((b) => b.name === 'haste')?.spec).toMatchObject(spec.hanger);
+    if (k !== 'hinged') continue;
+    const u = (x: typeof m, s: typeof at) => Math.max(...assess(x, simulate(x, { afterRelease: 0, loadEvery: 4 }), s, 'rupture')!.checks.filter((c) => c.key.startsWith('f:')).map((c) => c.u));
+    expect(u(m, at)).toBeGreaterThan(0);
+    expect(u(fm, free)).toBeCloseTo(u(m, at), 2);
+  }
 });

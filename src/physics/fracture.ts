@@ -7,10 +7,10 @@ import type { State } from './constraints';
 import type { Joint, Mechanism, Vec } from './model';
 import { simulate, type LoadSample, type Result } from './solver';
 
-export const MAX_BREAKS = 5;
+const MAX_BREAKS = 5;
 export interface Break { t: number; check: Check & { fail: NonNullable<Check['fail']> }; key: string; body?: number }  // body: the cracked bar's index at that moment (its first piece keeps it)
-export interface Segment { m: Mechanism; t0: number; r: Result } // from t0 until the next one
-export interface BrokenShot { r: Result; breaks: Break[]; segs: Segment[]; specs: Specs }
+interface Segment { m: Mechanism; t0: number; r: Result } // from t0 until the next one
+interface BrokenShot { r: Result; breaks: Break[]; segs: Segment[]; specs: Specs }
 
 // the mechanism frozen at a state: its bodies start there
 function at(m: Mechanism, s: State): Mechanism {
@@ -36,7 +36,7 @@ export function splitBar(m: Mechanism, s: State, b: number, x: number): { m: Mec
   for (const k of [0, 1] as const) v.set([s.v[3 * b] - w * c[k] * e[1], s.v[3 * b + 1] + w * c[k] * e[0], w], 3 * (k ? n : b));
   const side = (px: number): 0 | 1 => (px <= cut ? 0 : 1), idx = (k: 0 | 1) => (k ? n : b), move = (p: Vec, k: 0 | 1): Vec => [p[0] - c[k], p[1]];
   out.joints = m.joints.map((j0) => {
-    const loc = anchor(m, s, j0, b);
+    const loc = anchor(s, j0, b);
     if (!loc) return j0;
     const k = side(loc[0]), j = { ...j0 } as Joint & { pa?: Vec; pb?: Vec; hub?: Vec; b?: number | 'ground' };
     if (j0.a === b) (j.a = idx(k)), j.pa && (j.pa = move(j.pa, k));
@@ -48,7 +48,7 @@ export function splitBar(m: Mechanism, s: State, b: number, x: number): { m: Mec
   const follow = <T extends { body: number; local: Vec }>(list: T[] | undefined) => list?.map((p) => (p.body === b ? { ...p, body: idx(side(p.local[0])), local: move(p.local, side(p.local[0])) } : p));
   (out.springs = follow(m.springs)), (out.pulls = follow(m.pulls)), (out.loads = follow(m.loads));
   out.flex = m.flex?.map((f) => {
-    const hinge = m.joints.find((j) => 'b' in j && ((j.a === f.a && j.b === f.b) || (j.a === f.b && j.b === f.a))), px = hinge && anchor(m, s, hinge, b)?.[0];
+    const hinge = m.joints.find((j) => 'b' in j && ((j.a === f.a && j.b === f.b) || (j.a === f.b && j.b === f.a))), px = hinge && anchor(s, hinge, b)?.[0];
     const to = idx(side(px ?? 0));
     return { ...f, a: f.a === b ? to : f.a, b: f.b === b ? to : f.b };
   });

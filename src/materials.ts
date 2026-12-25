@@ -90,6 +90,16 @@ export function addMats(raw: unknown, force = false) {
     if (mat) BAR_MATS[id] = mat;
   }
 }
+// runs fn with these materials in the table, then takes out whatever wasn't there before
+export function borrowMats<T>(mats: unknown, fn: () => T): T {
+  const had = ownMats();
+  addMats(mats);
+  try {
+    return fn();
+  } finally {
+    for (const id of Object.keys(ownMats())) if (!had[id]) delete BAR_MATS[id];
+  }
+}
 // materials of designs saved before this table (EN 338 classes, S235/S355): the nearest one here
 export const MAT_ALIAS: Record<string, string> = { c24: 'pinus-elliottii', d30: 'cupiuba', d40: 'euc-citriodora', al: 'al-6061', s235: 'aco-a36', s355: 'aco-1045' };
 export const DEF_BAR = 'euc-citriodora'; // a bar with no material chosen

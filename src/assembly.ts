@@ -141,8 +141,7 @@ export function copyPart(e: Edits, id: string, mirror: boolean): string | undefi
   c.name = /^(barra|massa|corda|carga) \d+$/.test(a.name) ? a.name.replace(/\d+$/, n) : `${a.name} ${n}`.slice(0, 40);
   if (mirror) {
     c.at = -a.at;
-    if (c.kind === 'bar') c.angle = ((180 - c.angle + 540) % 360) - 180;
-    if (c.kind === 'load') c.angle = ((180 - c.angle + 540) % 360) - 180;
+    if (c.kind === 'bar' || c.kind === 'load') c.angle = ((180 - c.angle + 540) % 360) - 180;
     if (c.kind === 'rope') c.toAt = -c.toAt;
   } else c.at = a.at > 0.85 ? a.at - 0.15 : a.at + 0.15;
   e.added.push(c);

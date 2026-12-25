@@ -1,7 +1,7 @@
 import { tr } from './i18n';
 import { br } from './labels';
 // Minimal time-series line chart on canvas: recessive grid, 2px lines, legend with values at the cursor.
-export interface Series {
+interface Series {
   label: string;
   color: string;
   values: number[];
@@ -36,7 +36,8 @@ export function fitCanvas(c: HTMLCanvasElement) {
   return { g, w: c.clientWidth, h };
 }
 
-function niceStep(range: number, n: number) {
+// the round step (1, 2, 5 × 10ⁿ) that covers range in at most n
+export function niceStep(range: number, n = 1) {
   const raw = range / n;
   const p = 10 ** Math.floor(Math.log10(raw));
   return [1, 2, 5, 10].map((k) => k * p).find((s) => s >= raw)!;

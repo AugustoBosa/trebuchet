@@ -5,7 +5,7 @@ import { simulate } from '../src/physics/solver';
 import { sketchSpecs } from '../src/parts';
 import { build, defaultsFor, KINDS, type Kind } from '../src/presets';
 import { compile, toSketch } from '../src/sketch';
-import { assess, byPart, ropeBreaking, strength, stressOf } from '../src/structure';
+import { assess, byPart, ropeBreaking, stressOf } from '../src/structure';
 
 const KIND_LIST = Object.keys(KINDS) as Kind[];
 describe('seções', () => {

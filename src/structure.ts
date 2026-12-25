@@ -18,7 +18,6 @@ import { frameEst, hangerEst, TOWER_EST } from './solids';
 import { barMat, hasSection, ROPE_MATS, section, type BarMat, type PartSpec } from './materials';
 
 export type Mode = 'rupture' | 'design';
-export const MODE_LABEL: Record<Mode, string> = { rupture: tr('Ruptura (valores médios)', 'Rupture (mean values)'), design: tr('Projeto (NBR 7190 / NBR 8800)', 'Design (NBR 7190 / NBR 8800)') };
 const KMOD = 0.88;
 
 type Kind = 'bend' | 'comp' | 'tens' | 'shear' | 'bearing0' | 'bearing90';
@@ -65,7 +64,7 @@ const ROLE: Record<Role, string> = { leg: tr('pernas', 'legs'), tie: tr('travess
 type Combo = { N: number; My: number; Mz: number }[]; // per unit case
 interface FrameMember { role: Role; L: number; cuts: { s: number; c: Combo }[] }
 const frameCache = new Map<string, FrameMember[]>();
-export function frameSolve(h: number, s: PartSpec, rAxle: number, full = true): FrameMember[] {
+function frameSolve(h: number, s: PartSpec, rAxle: number, full = true): FrameMember[] {
   const id = JSON.stringify([h, s, rAxle, full, barMat(s.mat)]), hit = frameCache.get(id);
   if (hit) return hit;
   const mat = barMat(s.mat), sec = section(s), members = frameMembers(axleEnds(0, h, s), s, full);

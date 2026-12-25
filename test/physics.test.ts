@@ -18,8 +18,8 @@ describe('motor', () => {
     const r = simulate(m, { tMax: 1.2 * T, frameEvery: 1 });
     // x goes + → − → +; second upward zero crossing of x is one full period... find first return to + after going −
     const xs = r.frames.map((f) => f.q[0]);
-    const crossings = r.frames.filter((f, i) => i > 0 && xs[i - 1] < 0 && xs[i] >= 0).map((f) => f.t);
-    const firstDown = r.frames.find((f, i) => i > 0 && xs[i - 1] > 0 && xs[i] <= 0)!.t;
+    const crossings = r.frames.filter((_, i) => i > 0 && xs[i - 1] < 0 && xs[i] >= 0).map((f) => f.t);
+    const firstDown = r.frames.find((_, i) => i > 0 && xs[i - 1] > 0 && xs[i] <= 0)!.t;
     expect(crossings[0] - firstDown).toBeCloseTo(T / 2, 2);
   });
 

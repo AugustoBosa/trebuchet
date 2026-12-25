@@ -45,7 +45,7 @@ function rodQuat(A: V3, B: V3): Quat {
 }
 
 // a pin's world axis: z (across the machine) raised by pitch toward +y and turned by yaw toward +x, in degrees
-export function pinAxis(pitch: number, yaw: number): V3 {
+function pinAxis(pitch: number, yaw: number): V3 {
   const p = (pitch * Math.PI) / 180, y = (yaw * Math.PI) / 180;
   return [Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)];
 }
@@ -109,7 +109,7 @@ export function compile3(sk: Sketch): Mechanism3 {
 
 // --- 3D nodes: every sketch point, coincident ones (same x, y, z) grouped so they move together
 type Ref = { o: SBody | SJoint; k: keyof Depth };
-export interface Node3 { p: V3; refs: Ref[]; label: string }
+interface Node3 { p: V3; refs: Ref[]; label: string }
 
 const pointKeys = (o: SBody | SJoint): (keyof Depth)[] =>
   o.kind === 'rod' ? ['a', 'b'] : o.kind === 'disk' ? ['c'] : o.kind === 'rope' ? ['pa', 'pb'] : ['at'];
@@ -184,7 +184,7 @@ function distTo(b: SBody, p: V3) {
   return norm(sub(p, add(A, scale(ab, t))));
 }
 const dot3 = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-export const bodiesAt3 = (sk: Sketch, p: V3) => sk.bodies.flatMap((b, i) => (distTo(b, p) <= TOL3 ? [i] : []));
+const bodiesAt3 = (sk: Sketch, p: V3) => sk.bodies.flatMap((b, i) => (distTo(b, p) <= TOL3 ? [i] : []));
 const vec = (p: V3): Vec => [p[0], p[1]];
 const depth = (o: SBody | SJoint, k: keyof Depth, z: number) => z && (o.z = { ...o.z, [k]: z });
 

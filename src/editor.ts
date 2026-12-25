@@ -7,10 +7,10 @@ import { drawArrow, drawBar, drawBox, drawGround, painter, segDist, view, type B
 import { barMat, hasSection } from './materials';
 import { squareOf } from './solids';
 import { pushOf } from './assembly';
-import { allPoints, analyze, attachments, camDir, compile, detachedJoints, removeBody, type SBody, type Sketch } from './sketch';
+import { allPoints, analyze, attachments, camDir, compile, detachedJoints, removeBody, type SBody, type SJoint, type Sketch } from './sketch';
 
-export type Tool = 'select' | 'rod' | 'disk' | 'projectile' | 'cw' | 'pin' | 'weld' | 'rope' | 'hslider' | 'vslider' | 'pull' | 'foot' | 'spike' | 'roller' | 'floor' | 'spring' | 'cam' | 'load';
-export const TOOLS: [Tool, string, string][] = [
+type Tool = 'select' | 'rod' | 'disk' | 'projectile' | 'cw' | 'pin' | 'weld' | 'rope' | 'hslider' | 'vslider' | 'pull' | 'foot' | 'spike' | 'roller' | 'floor' | 'spring' | 'cam' | 'load';
+const TOOLS: [Tool, string, string][] = [
   ['select', tr('Selecionar', 'Select'), tr('Clique para selecionar; arraste pontos (pontos coincidentes andam juntos). Del apaga, Ctrl+Z desfaz.', 'Click to select; drag points (coincident points move together). Del deletes, Ctrl+Z undoes.')],
   ['rod', tr('Barra', 'Bar'), tr('Arraste de uma ponta à outra para criar uma barra (braço, haste).', 'Drag from one end to the other to create a bar (arm, hanger).')],
   ['disk', tr('Massa', 'Mass'), tr('Clique para criar uma massa (disco).', 'Click to create a mass (disk).')],
@@ -31,7 +31,7 @@ export const TOOLS: [Tool, string, string][] = [
   ['cam', tr('Tambor', 'Drum'), tr('Clique sobre a barra no centro do tambor (o eixo do braço): a corda do contrapeso se desenrola dele em espiral, do raio inicial ao final (MURLIN, roda). Precisa de um contrapeso.', 'Click on the bar at the drum\'s center (the arm\'s axle): the counterweight rope unwinds from it in a spiral, from the start radius to the end radius (MURLIN, wheel). Needs a counterweight.')],
 ];
 
-export const FREE_BOUNDS: Bounds = { x0: -10, x1: 10, y0: -0.5, y1: 12 };
+const FREE_BOUNDS: Bounds = { x0: -10, x1: 10, y0: -0.5, y1: 12 };
 const SNAP_PX = 10;
 const GRID = 0.05;
 
@@ -60,7 +60,8 @@ export function createEditor(o: {
   const undo: string[] = [];
 
   const snapshot = () => (undo.push(JSON.stringify(sk)), undo.length > 50 && undo.shift());
-  const changed = () => (draw(), renderPanel(), o.onChange());
+  let dragging = false; // a drag driven from outside (a 3D node): its first move is the step to undo
+  const changed = () => ((dragging = false), draw(), renderPanel(), o.onChange());
 
   // --- geometry helpers ---
   const tol = () => SNAP_PX / v.s;
@@ -220,6 +221,9 @@ export function createEditor(o: {
     return out;
   }
 
+  const link = (j: SJoint) => { sk.joints.push(j); sel = { type: 'joint', i: sk.joints.length - 1 }; };
+  const refuse = (why: string) => { undo.pop(); o.status.textContent = why; }; // nothing was made: no step to undo
+
   // --- pointer ---
   o.canvas.addEventListener('pointerdown', (e) => {
     if (!sk || o.canvas.dataset.mode !== 'edit') return;
@@ -259,35 +263,30 @@ export function createEditor(o: {
       sk.bodies.forEach((b) => b.kind === 'disk' && b.role === 'projectile' && delete b.role); // only one projectile
       add({ kind: 'disk', name: 'projétil', c: s[1] < 0.3 ? [s[0], 0.1] : s, r: 0.1, mass: 10, role: 'projectile' });
     } else if (tool === 'pin' || tool === 'weld') {
-      if (!hits.length || (tool === 'weld' && hits.length < 2)) { undo.pop(); o.status.textContent = tool === 'weld' ? tr('A solda precisa de 2 corpos no ponto.', 'A weld needs 2 bodies at the point.') : tr('Clique sobre um corpo.', 'Click on a body.'); return; }
+      if (!hits.length || (tool === 'weld' && hits.length < 2)) return refuse(tool === 'weld' ? tr('A solda precisa de 2 corpos no ponto.', 'A weld needs 2 bodies at the point.') : tr('Clique sobre um corpo.', 'Click on a body.'));
       const [b, a] = hits.length >= 2 ? hits.slice(-2) : ['ground' as const, hits[0]];
-      sk.joints.push(tool === 'pin' ? { kind: 'pin', at: s, a, b, ...(b === 'ground' ? { mu: 0.1, radius: 0.05 } : {}) } : { kind: 'weld', at: s, a, b });
-      sel = { type: 'joint', i: sk.joints.length - 1 };
+      link(tool === 'pin' ? { kind: 'pin', at: s, a, b, ...(b === 'ground' ? { mu: 0.1, radius: 0.05 } : {}) } : { kind: 'weld', at: s, a, b });
     } else if (tool === 'hslider' || tool === 'vslider') {
-      if (!hits.length) { undo.pop(); o.status.textContent = tr('Clique sobre um corpo.', 'Click on a body.'); return; }
-      sk.joints.push({ kind: 'slider', a: hits.at(-1)!, at: s, dir: tool === 'hslider' ? [1, 0] : [0, 1] });
-      sel = { type: 'joint', i: sk.joints.length - 1 };
+      if (!hits.length) return refuse(tr('Clique sobre um corpo.', 'Click on a body.'));
+      link({ kind: 'slider', a: hits.at(-1)!, at: s, dir: tool === 'hslider' ? [1, 0] : [0, 1] });
     } else if (tool === 'load') {
-      if (!hits.length) { undo.pop(); o.status.textContent = tr('Clique sobre um corpo.', 'Click on a body.'); return; }
-      sk.joints.push({ kind: 'load', a: hits.at(-1)!, at: s, force: 1000, angle: -90 });
-      sel = { type: 'joint', i: sk.joints.length - 1 };
+      if (!hits.length) return refuse(tr('Clique sobre um corpo.', 'Click on a body.'));
+      link({ kind: 'load', a: hits.at(-1)!, at: s, force: 1000, angle: -90 });
     } else if (tool === 'foot') {
-      if (!hits.length || s[1] > 0.05) { undo.pop(); o.status.textContent = tr('O pé precisa ficar sobre um corpo, rente ao chão (até 5 cm).', 'The foot must be on a body, close to the ground (up to 5 cm).'); return; }
-      sk.joints.push({ kind: 'foot', a: hits.at(-1)!, at: [s[0], 0] });
-      sel = { type: 'joint', i: sk.joints.length - 1 };
+      if (!hits.length || s[1] > 0.05) return refuse(tr('O pé precisa ficar sobre um corpo, rente ao chão (até 5 cm).', 'The foot must be on a body, close to the ground (up to 5 cm).'));
+      link({ kind: 'foot', a: hits.at(-1)!, at: [s[0], 0] });
     } else if (tool === 'spike' || tool === 'floor') {
-      if (!hits.length) { undo.pop(); o.status.textContent = tr('Clique sobre um corpo.', 'Click on a body.'); return; }
+      if (!hits.length) return refuse(tr('Clique sobre um corpo.', 'Click on a body.'));
       const a = hits.at(-1)!;
       const b = sk.bodies[a];
-      if (tool === 'floor' && b.kind === 'disk' && b.role === 'projectile') { undo.pop(); o.status.textContent = tr('O projétil já tem a calha (o chão sob ele).', 'The projectile already has the trough (the ground under it).'); return; }
+      if (tool === 'floor' && b.kind === 'disk' && b.role === 'projectile') return refuse(tr('O projétil já tem a calha (o chão sob ele).', 'The projectile already has the trough (the ground under it).'));
       // a disk is held at its center, its rim resting on the ground; any other point simply can't go below ground
       if (tool === 'floor') sk.joints.push(b.kind === 'disk' ? { kind: 'floor', a, at: [b.c[0], b.c[1]], y: b.r } : { kind: 'floor', a, at: s, y: 0 });
-      else sk.joints.push({ kind: 'spike', a, at: s });
-      sel = { type: 'joint', i: sk.joints.length - 1 };
+      else link({ kind: 'spike', a, at: s });
     } else if (tool === 'roller' || tool === 'cam') {
       const a = hits.filter((i) => sk.bodies[i].kind === 'rod').at(-1);
       const cw = sk.bodies.findIndex((b) => b.kind === 'disk' && b.role === 'counterweight');
-      if (a === undefined || (tool === 'cam' && cw < 0)) { undo.pop(); o.status.textContent = a === undefined ? tr('Clique sobre uma barra.', 'Click on a bar.') : tr('Crie antes o contrapeso: é ele que pende da corda do tambor.', 'Create the counterweight first: it is what hangs from the drum\'s rope.'); return; }
+      if (a === undefined || (tool === 'cam' && cw < 0)) return refuse(a === undefined ? tr('Clique sobre uma barra.', 'Click on a bar.') : tr('Crie antes o contrapeso: é ele que pende da corda do tambor.', 'Create the counterweight first: it is what hangs from the drum\'s rope.'));
       if (tool === 'roller') sk.joints.push({ kind: 'roller', a, at: s });
       else {
         const c = sk.bodies[cw] as Extract<SBody, { kind: 'disk' }>;
@@ -298,10 +297,9 @@ export function createEditor(o: {
       }
       sel = { type: 'joint', i: sk.joints.length - 1 };
     } else if (tool === 'pull') {
-      if (!hits.length) { undo.pop(); o.status.textContent = tr('Clique sobre um corpo para prender a corda da equipe.', 'Click on a body to tie the crew\'s rope.'); return; }
+      if (!hits.length) return refuse(tr('Clique sobre um corpo para prender a corda da equipe.', 'Click on a body to tie the crew\'s rope.'));
       // ~40 people × 200 N; stroke limited by how far the rope point can come down
-      sk.joints.push({ kind: 'pull', a: hits.at(-1)!, at: s, force: 8000, stroke: Math.min(2, Math.max(0.1, s[1] - 0.1)) });
-      sel = { type: 'joint', i: sk.joints.length - 1 };
+      link({ kind: 'pull', a: hits.at(-1)!, at: s, force: 8000, stroke: Math.min(2, Math.max(0.1, s[1] - 0.1)) });
     }
     changed();
   });
@@ -338,16 +336,14 @@ export function createEditor(o: {
       sel = { type: 'body', i: sk.bodies.length - 1 };
     } else if (tool === 'spring') {
       const a = bodiesAt(from).at(-1);
-      if (a === undefined) { undo.pop(); o.status.textContent = tr('Comece a mola sobre um corpo e termine na âncora fixa.', 'Start the spring on a body and end it at the fixed anchor.'); return draw(); }
-      sk.joints.push({ kind: 'spring', a, at: from, anchor: to, k: 7000, rest: +(0.5 * d2(from, to)).toFixed(2) });
-      sel = { type: 'joint', i: sk.joints.length - 1 };
+      if (a === undefined) return refuse(tr('Comece a mola sobre um corpo e termine na âncora fixa.', 'Start the spring on a body and end it at the fixed anchor.')), draw();
+      link({ kind: 'spring', a, at: from, anchor: to, k: 7000, rest: +(0.5 * d2(from, to)).toFixed(2) });
     } else {
       const a = bodiesAt(from).at(-1) ?? 'ground';
       const b = bodiesAt(to).at(-1) ?? 'ground';
-      if (a === b) { undo.pop(); o.status.textContent = tr('A corda precisa ligar dois corpos diferentes (ou um corpo ao chão).', 'The rope must link two different bodies (or a body to the ground).'); return draw(); }
+      if (a === b) return refuse(tr('A corda precisa ligar dois corpos diferentes (ou um corpo ao chão).', 'The rope must link two different bodies (or a body to the ground).')), draw();
       // keep body (not ground) on side a
-      sk.joints.push(a === 'ground' ? { kind: 'rope', a: b as number, pa: to, b: a, pb: from } : { kind: 'rope', a, pa: from, b, pb: to });
-      sel = { type: 'joint', i: sk.joints.length - 1 };
+      link(a === 'ground' ? { kind: 'rope', a: b as number, pa: to, b: a, pb: from } : { kind: 'rope', a, pa: from, b, pb: to });
     }
     changed();
   });
@@ -421,11 +417,10 @@ export function createEditor(o: {
     `<label>${label}<input type="number" step="${step}" data-k="${key}" value="${+value.toPrecision(6)}"></label>`;
 
   function renderPanel() {
-    const html = `<h2>${tr('Disparo', 'Shot')}</h2>` + field(tr('Ângulo de liberação (°)', 'Release angle (°)'), 'g.releaseDeg', sk.releaseDeg) + field(tr('Densidade do ar (kg/m³)', 'Air density (kg/m³)'), 'g.airDensity', sk.airDensity) +
+    o.panel.innerHTML = `<h2>${tr('Disparo', 'Shot')}</h2>` + field(tr('Ângulo de liberação (°)', 'Release angle (°)'), 'g.releaseDeg', sk.releaseDeg) + field(tr('Densidade do ar (kg/m³)', 'Air density (kg/m³)'), 'g.airDensity', sk.airDensity) +
       field(tr('Coef. de arrasto Cd', 'Drag coefficient Cd'), 'g.dragCd', sk.dragCd) + field(tr('Atrito na calha μ', 'Trough friction μ'), 'g.troughMu', sk.troughMu) +
       field(tr('Massa da funda: bolsa + cordas (kg)', 'Sling mass: pouch + ropes (kg)'), 'g.slingMass', sk.slingMass ?? 0) +
       field(tr('Restituição dos impactos (e)', 'Restitution of impacts (e)'), 'g.restitution', sk.restitution ?? 0);
-    o.panel.innerHTML = html;
     validate();
     o.onSelect?.(sel && `${sel.type === 'body' ? 'b' : 'j'}:${sel.i}`);
   }
@@ -436,9 +431,7 @@ export function createEditor(o: {
     if (!k) return;
     snapshot();
     const num = Number(el.value);
-    if (k.startsWith('g.')) {
-      if (Number.isFinite(num)) (sk as unknown as Record<string, number>)[k.slice(2)] = num;
-    }
+    if (Number.isFinite(num)) (sk as unknown as Record<string, number>)[k.slice(2)] = num;
     changed();
   });
 
@@ -455,8 +448,7 @@ export function createEditor(o: {
   }
 
   return {
-    // refit false: keep the zoom (building in 3D)
-    set(next: Sketch, refit = true) { sk = next; sel = undefined; undo.length = 0; if (refit) fit(); draw(); renderPanel(); },
+    set(next: Sketch) { sk = next; sel = undefined; undo.length = 0; fit(); draw(); renderPanel(); },
     // select a part by key (from the 3D view or the part list); undefined clears
     select(key: string | undefined) {
       const i = key ? +key.slice(2) : -1;
@@ -464,6 +456,8 @@ export function createEditor(o: {
       draw(); renderPanel();
     },
     // an edit from outside (the part card), undoable with Ctrl+Z
+    drag() { if (!dragging) snapshot(); dragging = true; }, // before each move; then dropped()
+    dropped: changed,
     mutate(fn: () => void) { snapshot(); fn(); changed(); },
     remove: deleteSel,
     undo: undoLast, // false: nothing left to undo here

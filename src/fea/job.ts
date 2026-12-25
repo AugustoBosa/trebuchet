@@ -1,6 +1,5 @@
 // What the finite elements get from the shot: the bar's real section, the hole of its pin, and the forces of the instant
 // at which that bar is worst off.
-import { barMat } from '../materials';
 import type { Mechanism } from '../physics/model';
 import type { LoadSample } from '../physics/solver';
 import { barOf, loadFactor, partOf, stressOf, strength, type Mode, type Specs } from '../structure';

@@ -18,6 +18,8 @@ const OBJECTIVE_NAMES: Record<Objective, string> = { range: tr('Alcance', 'Range
 const FS = tr('FS', 'SF');
 const label = (k: OptKey) => (k === 'pinOffset' ? tr('Pino fora do centro (m)', 'Pin off center (m)') : k === 'aimDeg' ? tr('Mira (°)', 'Aim (°)') : LABELS[k]);
 
+const columns = (vars: OptVar[]) => vars.flatMap((v): OptKey[] => (v === 'armSplit' ? ['longArm', 'shortArm'] : [v])); // of a results table
+
 // env3: the 3D conditions while the 3D view is on (then everything runs on the 3D solver), else undefined.
 // apply3d: write optimized 3D settings (pin offset in m, aim in degrees) back to the 3D fields.
 // spec: the parts' materials (part card); applyArm: set the arm's material + section and the break criterion before apply()
@@ -145,13 +147,17 @@ export function mountOptimizer(o: { kind: () => Kind; params: OptParams; apply: 
   }
 
   // "What counterweight reaches X m?" with the rest of the design as it is: one scan, no search
-  $('opt-mincw').addEventListener('click', () => {
+  $('opt-mincw').addEventListener('click', async () => {
     const target = targetM();
     if (!target) return void status(tr('Digite a distância-alvo, em metros.', 'Type the target distance, in meters.'));
     if (!KINDS[o.kind()].fields.includes('cwMass')) return void status(tr('Esse tipo não tem contrapeso para variar.', 'This type has no counterweight to vary.'));
-    const cw = minCounterweight(o.kind(), o.params, target);
+    let env3 = o.env3();
+    if (env3 && !Object.values(env3).some(Boolean)) env3 = undefined; // nothing pushes sideways: the planar engine agrees and is faster
+    const kind = o.kind(), p: OptParams = { ...o.params, ...(env3 ? { pinOffset: env3.pinOffset, aimDeg: env3.aimDeg } : {}) };
+    if (env3) status(tr('Simulando em 3D…', 'Simulating in 3D…')), await new Promise((r) => setTimeout(r, 30)); // a few seconds: paint the notice first
+    const cw = minCounterweight(kind, p, target, env3);
     if (cw === undefined) return void status(tr('Nenhum contrapeso da faixa ({lo} a {hi} kg) chega a {d} m com o resto do design como está. Mude o ângulo, a funda ou o braço.', 'No counterweight in the range ({lo} to {hi} kg) reaches {d} m with the rest of the design as it is. Change the angle, the sling or the arm.', { lo: RANGES.cwMass[0], hi: RANGES.cwMass[1], d: br(target) }));
-    const got = evaluate(o.kind(), { ...o.params, cwMass: cw }, 'range');
+    const got = evaluate(kind, { ...p, cwMass: cw }, 'range', env3);
     status(tr('Contrapeso mínimo para {d} m: {kg} kg (o tiro chega a {r} m), com o resto do design como está.', 'Minimum counterweight for {d} m: {kg} kg (the shot reaches {r} m), with the rest of the design as it is.', { d: br(target), kg: br(cw), r: br(got, 1) }));
     $('opt-result').innerHTML = `<table><tr><th>${LABELS.cwMass}</th><th>${OBJECTIVE_NAMES.range}</th><th></th></tr><tr><td>${br(cw)}</td><td><b>${br(got, 1)} m</b></td><td><button type="button" class="ghost" id="mincw-apply">${tr('Aplicar', 'Apply')}</button></td></tr></table>`;
     $('mincw-apply').addEventListener('click', () => o.apply({ cwMass: +cw.toPrecision(4) }));
@@ -186,7 +192,7 @@ export function mountOptimizer(o: { kind: () => Kind; params: OptParams; apply: 
   });
 
   function showFront(kind: Kind, optVars: OptVar[], rows: OptParams[], evals: number) {
-    const cols = optVars.flatMap((v): OptKey[] => (v === 'armSplit' ? ['longArm', 'shortArm'] : [v]));
+    const cols = columns(optVars);
     const pts = rows.map((r) => {
       const p = { ...r, axleCap: undefined }; // the true range and force of the design, without the cap's penalty
       return { p, range: evaluate(kind, p, 'range'), peak: axlePeak(kind, p) };
@@ -279,10 +285,10 @@ export function mountOptimizer(o: { kind: () => Kind; params: OptParams; apply: 
         const crit = st.mode === 'rupture' ? tr('ruptura', 'rupture') : tr('projeto (NBR)', 'design (NBR)');
         if (!ok.length) return void status(tr('Nenhuma das {n} combinações aguenta com FS ≥ {fs} ({crit}). Tente FS menor, outro critério ou menos contrapeso.', 'None of the {n} combinations holds with SF ≥ {fs} ({crit}). Try a lower SF, another criterion or less counterweight.', { n: combos.length, fs: br(st.fsMin), crit }));
         status(tr('{t} combinações na triagem, {n} otimizadas ({s} simulações): {ok} aguentam com FS ≥ {fs} ({crit}). As melhores:', '{t} combinations screened, {n} optimized ({s} simulations): {ok} hold with SF ≥ {fs} ({crit}). The best ones:', { t: screened, n: combos.length, s: evals, ok: ok.length, fs: br(st.fsMin), crit }));
-        const cols = vars.flatMap((v): OptKey[] => (v === 'armSplit' ? ['longArm', 'shortArm'] : [v]));
+        const cols = columns(vars);
         $('opt-result').innerHTML = `<table>
           <tr><th>${tr('Material', 'Material')}</th><th>${tr('Bitola', 'Size')}</th><th>${LABELS.armMass}</th>${cols.map((k) => `<th>${label(k)}</th>`).join('')}<th>${OBJECTIVE_NAMES[obj]}</th><th>${FS}</th><th></th></tr>
-          ${ok.slice(0, 12).map((x, i) => `<tr><td>${BAR_MATS[x.c.mat].label}${BAR_MATS[x.c.mat].note ? ` <span class="muted" title="${tr('Valores estimados: {quais}', 'Estimated values: {quais}', { quais: BAR_MATS[x.c.mat].note! })}">(est.)</span>` : ''}</td><td>${x.c.size}</td><td>${br(x.params.armMass, 1)}</td>
+          ${ok.slice(0, 12).map((x, i) => `<tr><td>${esc(BAR_MATS[x.c.mat].label)}${BAR_MATS[x.c.mat].note ? ` <span class="muted" title="${tr('Valores estimados: {quais}', 'Estimated values: {quais}', { quais: esc(BAR_MATS[x.c.mat].note!) })}">(est.)</span>` : ''}</td><td>${x.c.size}</td><td>${br(x.params.armMass, 1)}</td>
             ${cols.map((k) => `<td>${br(x.params[k] ?? 0)}</td>`).join('')}
             <td><b>${fmt(x.value)}</b></td><td>${br(x.fs, 2)}</td><td><button type="button" class="ghost" data-mat="${i}">${tr('Aplicar', 'Apply')}</button></td></tr>`).join('')}
         </table>`;
@@ -336,7 +342,7 @@ export function mountOptimizer(o: { kind: () => Kind; params: OptParams; apply: 
   }
 
   function showOptima(optVars: OptVar[], all: ReturnType<typeof distinctOptima<{ u: number[]; value: number; params: OptParams; fs?: number }>>, current: number, evals: number, base: OptParams, armTotal?: number, st?: Struct, real?: (p: OptParams) => number | undefined) {
-    const vars = optVars.flatMap((v): OptKey[] => (v === 'armSplit' ? ['longArm', 'shortArm'] : [v])); // table columns
+    const vars = columns(optVars); // table columns
     const name = OBJECTIVE_NAMES[objective()];
     const sum = +(o.params.longArm + o.params.shortArm).toFixed(3);
     if (!all.length) return void status(tr('Nenhuma das {n} partidas produziu um disparo válido.', 'None of the {n} starts produced a valid shot.', { n: STARTS }) + ' ' +

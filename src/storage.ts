@@ -4,7 +4,7 @@ import { defaults, KINDS, type Kind, type Params } from './presets';
 import { sanitizeSketch, type Sketch } from './sketch';
 import { sanitizeSpec, type Spec } from './parts';
 import { sanitizeEdits, type Edits } from './assembly';
-import { addMats, ownMats, type BarMat } from './materials';
+import { addMats, borrowMats, ownMats, type BarMat } from './materials';
 import { sanitizePrices, type Prices } from './bom';
 
 export interface Design {
@@ -32,11 +32,13 @@ function read<T>(key: string, fallback: T): T {
     return fallback;
   }
 }
-function write(key: string, v: unknown) {
+// false: storage full or unavailable, the design lives only in this session
+function write(key: string, v: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(v));
+    return true;
   } catch {
-    /* storage unavailable: designs live only in this session */
+    return false;
   }
 }
 
@@ -76,14 +78,14 @@ export function usedMats(o: unknown[]): { mats?: Record<string, BarMat> } {
 
 export const listDesigns = (): Design[] => read<unknown[]>(KEY, []).flatMap((d) => {
   try {
-    return [sanitize(d)];
+    return [borrowMats(undefined, () => sanitize(d))]; // listing a design doesn't bring its materials back; opening it does
   } catch {
     return [];
   }
 });
 
-export function saveDesign(d: Design) {
-  write(KEY, [...listDesigns().filter((x) => x.name !== d.name), d]);
+export function saveDesign(d: Design): boolean {
+  return write(KEY, [...listDesigns().filter((x) => x.name !== d.name), d]);
 }
 
 export function deleteDesign(name: string) {
@@ -99,12 +101,12 @@ export function loadCurrent(): Design | undefined {
   }
 }
 
-export function download(filename: string, text: string, type = 'application/json') {
+export function download(filename: string, data: string | Blob, type = 'application/json') {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.href = URL.createObjectURL(typeof data === 'string' ? new Blob([data], { type }) : data);
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(a.href);
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000); // the browser reads it after the click
 }
 
 export async function importFile(file: File): Promise<Design> {
@@ -113,4 +115,4 @@ export async function importFile(file: File): Promise<Design> {
 
 // A design inside a link's fragment (it never reaches a server): base64url of its JSON, sanitized again on the way in.
 export const encodeDesign = (d: Design) => btoa(Array.from(new TextEncoder().encode(JSON.stringify(d)), (b) => String.fromCharCode(b)).join('')).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
-export const decodeDesign = (s: string): Design => sanitize(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0)))));
+export const decodeDesign = (s: string): Design => borrowMats(undefined, () => sanitize(JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0))))));

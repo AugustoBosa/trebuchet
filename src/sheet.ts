@@ -1,5 +1,6 @@
 // The drawing sheet: three views of the cocked machine to a standard scale (first-angle projection, as in NBR 10067),
 // dimensions, numbered parts, parts list and title block, as one SVG in real millimeters.
+import { esc } from './app/tree';
 import type { Line } from './bom';
 import { axleEnds, frameMembers } from './frame';
 import { tr } from './i18n';
@@ -15,7 +16,7 @@ export const PAPER: Record<Paper, { w: number; h: number; col: number }> = { A4:
 const SCALES = [1, 2, 5, 10, 20, 25, 50, 75, 100, 200, 250, 500, 1000];
 type P2 = [number, number];
 interface Solid { ref: string; pts: V3[]; mid: V3; rope?: boolean; round?: number }
-export interface Dim { from: V3; to: V3; value: number; view: 'side' | 'left'; off: number; flat?: 'x' | 'y' } // flat: measured along the page's x or y
+interface Dim { from: V3; to: V3; value: number; view: 'side' | 'left'; off: number; flat?: 'x' | 'y' } // flat: measured along the page's x or y
 export interface SheetInput { m: Mechanism; m3: Mechanism3; specs: SpecOf; lines: Line[]; name: string; kind: string; author: string; date: string; facts: [string, string][]; paper: Paper }
 
 const unit = (v: V3): V3 => { const n = Math.hypot(...v) || 1; return [v[0] / n, v[1] / n, v[2] / n]; };
@@ -97,7 +98,6 @@ const hull = (pts: P2[]): P2[] => {
   };
   return [...half(p), ...half(p.reverse())];
 };
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const f = (v: number) => +v.toFixed(3);
 
 export function sheet(o: SheetInput): { svg: string; scale: number; dims: Dim[] } {

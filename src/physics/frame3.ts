@@ -6,7 +6,7 @@ import { solve } from './solver';
 
 export interface Bar3 { a: number; b: number; E: number; G: number; A: number; Iy: number; Iz: number; J: number; w: number } // w: weight per meter (N/m)
 export interface SpaceFrame { nodes: P3[]; held: ('pin' | 'fix' | undefined)[]; bars: Bar3[] }
-export interface LoadCase { P?: [node: number, force: P3][]; weight?: boolean }
+interface LoadCase { P?: [node: number, force: P3][]; weight?: boolean }
 export interface Internal { N: number; Vy: number; Vz: number; My: number; Mz: number } // N: + = tension
 
 function axes(p: P3, q: P3): { L: number; R: P3[] } {

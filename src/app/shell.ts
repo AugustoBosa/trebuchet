@@ -10,7 +10,7 @@ const cmd = (id: string, body: string, cls = 'ghost', extra = '') => `<button ty
 const sep = (id: string, side: string, label: string) => `<div class="sep ${side}" id="${id}" role="separator" tabindex="0" aria-orientation="${side === 'd' ? 'horizontal' : 'vertical'}" aria-label="${label}"></div>`;
 
 export const DOCK_TABS = ['results', 'charts', 'energy', 'structure', 'bom'] as const;
-export type DockTab = (typeof DOCK_TABS)[number];
+type DockTab = (typeof DOCK_TABS)[number];
 
 const tools3d = () => ([
   ['move', tr('Mover', 'Move'), tr('Gira a vista e move os nós (setas)', 'Turns the view and moves the nodes (arrows)')],

@@ -54,10 +54,14 @@ export function mountFea() {
     last = undefined;
     dlg.classList.add('busy');
     dlg.showModal();
-    view ??= (await import('../fea-view')).createFeaView($<HTMLCanvasElement>('fea-canvas'));
+    const fail = (why: string) => { info.innerHTML = `<p role="alert">${esc(why)}</p>`; };
+    try {
+      view ??= (await import('../fea-view')).createFeaView($<HTMLCanvasElement>('fea-canvas'));
+    } catch {
+      return fail(tr('Este navegador não abriu a vista 3D, onde o resultado aparece.', 'This browser could not open the 3D view, where the result is shown.'));
+    }
     view.show(undefined);
     await new Promise((r) => setTimeout(r)); // paint the dialog before looking for the worst instant
-    const fail = (why: string) => { info.innerHTML = `<p role="alert">${esc(why)}</p>`; };
     const s = setup();
     if (!s) return fail(tr('Esta peça não recebe carga antes da soltura: não há o que analisar.', 'This part carries no load before release: there is nothing to analyse.'));
     if (!dlg.open) return;

@@ -14,7 +14,7 @@ const GROUND_TOL = 0.02;
 const STAB = 100;
 const V_SLIP = 0.01;
 
-export function dragK3(m: Mechanism3): number {
+function dragK3(m: Mechanism3): number {
   const p = m.bodies[m.projectile];
   const r = p.shape.kind === 'disk' ? p.shape.radius : 0;
   return (0.5 * m.air.density * m.air.cd * Math.PI * r * r) / (p.mass - (m.pouch ?? 0)); // the stone alone, see dragK
@@ -59,10 +59,6 @@ function addForce(F: Float64Array, b: number, r: V3, f: V3) {
 // Coulomb friction folded into the joints' columns, Ĵ = J + c·D, exactly as in the planar solver (see there).
 function frictionColumns3(m: Mechanism3, s: State3, active: boolean[], prev: number[][], n: number) {
   const cols = new Map<number, { c: number[]; D: Float64Array }>();
-  const force = (D: Float64Array, b: number, r: V3, f: V3) => {
-    const t = cross(r, f);
-    for (let k = 0; k < 3; k++) (D[6 * b + k] += f[k]), (D[6 * b + 3 + k] += t[k]);
-  };
   m.joints.forEach((j, ji) => {
     if (!active[ji]) return;
     const D = new Float64Array(n);
@@ -84,7 +80,7 @@ function frictionColumns3(m: Mechanism3, s: State3, active: boolean[], prev: num
       if (!sp) return;
       const t = Math.tanh(sp / V_SLIP) / sp;
       c = [j.mu];
-      force(D, j.a, P.r, [-t * P.vel[0], 0, -t * P.vel[2]]);
+      addForce(D, j.a, P.r, [-t * P.vel[0], 0, -t * P.vel[2]]);
     } else if ((j.kind === 'slider' || j.kind === 'roller') && j.mu) {
       let r: V3, vel: V3, e: V3;
       if (j.kind === 'slider') {
@@ -102,7 +98,7 @@ function frictionColumns3(m: Mechanism3, s: State3, active: boolean[], prev: num
         c = [j.mu];
       }
       const t = -Math.tanh(dot(vel, e) / V_SLIP);
-      force(D, j.a, r, [t * e[0], t * e[1], t * e[2]]);
+      addForce(D, j.a, r, [t * e[0], t * e[1], t * e[2]]);
     }
     if (c) cols.set(ji, { c, D });
   });
@@ -137,7 +133,7 @@ function collectRows(m: Mechanism3, s: State3, active: boolean[], fric?: Map<num
   return { rows, owner, Y, A };
 }
 
-export function accelerations3(m: Mechanism3, s: State3, active: boolean[], prev: number[][] = []) {
+function accelerations3(m: Mechanism3, s: State3, active: boolean[], prev: number[][] = []) {
   const nb = m.bodies.length;
   const F = new Float64Array(6 * nb);
   m.bodies.forEach((b, i) => {
@@ -249,7 +245,7 @@ const springPE = (m: Mechanism3, s: State3) =>
     return e + 0.5 * sp.k * ext * ext;
   }, 0) - (m.loads ?? []).reduce((e, l) => e + dot(l.F, point3(s, l.body, l.local).p), 0);
 
-export function energy3(m: Mechanism3, s: State3) {
+function energy3(m: Mechanism3, s: State3) {
   let pe = springPE(m, s);
   const kes = m.bodies.map((b, i) => {
     pe += b.mass * G * s.q[7 * i + 1];
@@ -259,7 +255,7 @@ export function energy3(m: Mechanism3, s: State3) {
   return { ke: kes.reduce((a, b) => a + b, 0), pe, kes };
 }
 
-export interface Frame3 {
+interface Frame3 {
   t: number;
   q: Float64Array;
   v: Float64Array;

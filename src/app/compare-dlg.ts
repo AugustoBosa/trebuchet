@@ -1,9 +1,11 @@
 // Two designs side by side: both machines cocked, their flights on one pair of axes and their numbers.
 import { bom, costOf } from '../bom';
 import { allSpecs, machine as assemble } from '../assembly';
+import { niceStep } from '../charts';
 import { tr } from '../i18n';
 import { br } from '../labels';
-import { initialState, simulate, type Result } from '../physics/solver';
+import { borrowMats } from '../materials';
+import { simulate, stillResult, type Result } from '../physics/solver';
 import type { Mechanism } from '../physics/model';
 import { presetSpecs, sketchSpecs } from '../parts';
 import { lift } from '../physics3d/lift';
@@ -40,12 +42,11 @@ function boxOf({ m, specs }: Shot): Bounds {
   return { x0: Math.min(...x) - pad, x1: Math.max(...x) + pad, y0: Math.min(0, ...y) - pad, y1: Math.max(...y) + pad };
 }
 
-const nice = (span: number, n: number) => { const s = 10 ** Math.floor(Math.log10(span / n)); return [1, 2, 5, 10].map((k) => k * s).find((x) => span / x <= n)!; };
-export function flightsSvg(rs: Result[], names: string[]): string {
+function flightsSvg(rs: Result[], names: string[]): string {
   const W = 900, pad = 40, pts = rs.map((r) => r.flight.filter((_, i) => i % 10 === 0 || i === r.flight.length - 1)), all = pts.flat();
   if (!all.length) return '';
   const x0 = Math.min(0, ...all.map((p) => p[0])), x1 = Math.max(1, ...all.map((p) => p[0])), y1 = Math.max(1, ...all.map((p) => p[1])), k = Math.min((W - pad - 20) / (x1 - x0), 260 / y1), H = y1 * k + 48; // same scale both ways
-  const X = (x: number) => pad + (x - x0) * k, Y = (y: number) => H - 26 - y * k, step = nice(x1 - x0, 10), ticks = Array.from({ length: Math.floor((x1 - x0) / step) + 1 }, (_, i) => (Math.ceil(x0 / step) + i) * step).filter((x) => x <= x1), up = nice(y1, 4);
+  const X = (x: number) => pad + (x - x0) * k, Y = (y: number) => H - 26 - y * k, step = niceStep(x1 - x0, 10), ticks = Array.from({ length: Math.floor((x1 - x0) / step) + 1 }, (_, i) => (Math.ceil(x0 / step) + i) * step).filter((x) => x <= x1), up = niceStep(y1, 4);
   return `<svg viewBox="0 0 ${W} ${H.toFixed(0)}" role="img" aria-label="${tr('Trajetórias dos dois projetos', 'Flights of both designs')}">
     ${ticks.map((x) => `<path class="grid" d="M${X(x)} 14V${Y(0)}"/><text x="${X(x)}" y="${H - 8}" text-anchor="middle">${br(x, step < 1 ? 1 : 0)}${x === ticks[ticks.length - 1] ? ' m' : ''}</text>`).join('')}
     ${Array.from({ length: Math.floor(y1 / up) }, (_, i) => (i + 1) * up).map((y) => `<path class="grid" d="M${pad} ${Y(y)}H${W - 20}"/><text x="${pad - 6}" y="${Y(y) + 4}" text-anchor="end">${br(y, up < 1 ? 1 : 0)}</text>`).join('')}
@@ -56,7 +57,9 @@ export function flightsSvg(rs: Result[], names: string[]): string {
 export function mountCompare(now: () => Design) {
   const dlg = $<HTMLDialogElement>('cmp-dlg'), sel = [$<HTMLSelectElement>('cmp-a'), $<HTMLSelectElement>('cmp-b')], out = $('cmp-out');
   let list = new Map<string, Design>();
-  const draw = () => {
+  // a saved design's own materials are only borrowed: comparing it doesn't register them
+  const draw = () => borrowMats(Object.assign({}, ...sel.map((s) => list.get(s.value)?.mats)), paint);
+  const paint = () => {
     const ds = sel.map((s) => list.get(s.value)!), names = ds.map((d) => d.name);
     let two: Shot[];
     try {
@@ -69,7 +72,7 @@ export function mountCompare(now: () => Design) {
     two.forEach((s, i) => { // one scale for both, so their sizes compare
       const c = $<HTMLCanvasElement>(`cmp-m${i}`), b = boxes[i], x = (b.x0 + b.x1) / 2;
       c.hidden = false;
-      drawMachine(c, s.m, { ...s.r, release: undefined, flight: [], frames: [{ t: 0, q: initialState(s.m).q, ke: 0, pe: 0, kes: [], forces: [], speed: 0 }] }, 0, { x0: x - w / 2, x1: x + w / 2, y0: b.y0, y1: b.y0 + h }, undefined, undefined, s.specs);
+      drawMachine(c, s.m, stillResult(s.m), 0, { x0: x - w / 2, x1: x + w / 2, y0: b.y0, y1: b.y0 + h }, undefined, undefined, s.specs);
     });
     const rows = LABELS.flatMap(([label, unit, dg, more], i) => {
       const [a, b] = two.map((s) => s.v[i]);

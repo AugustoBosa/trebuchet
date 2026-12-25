@@ -19,7 +19,7 @@ describe('mola', () => {
     const T = 2 * Math.PI * Math.sqrt(mass / k);
     const r = simulate(m, { tMax: 2.5 * T, frameEvery: 1 });
     const ys = r.frames.map((f) => f.q[1]);
-    const lows = r.frames.filter((f, i) => i > 0 && i < ys.length - 1 && ys[i] < ys[i - 1] && ys[i] <= ys[i + 1]).map((f) => f.t);
+    const lows = r.frames.filter((_, i) => i > 0 && i < ys.length - 1 && ys[i] < ys[i - 1] && ys[i] <= ys[i + 1]).map((f) => f.t);
     expect(lows[1] - lows[0]).toBeCloseTo(T, 3);
     const e = r.frames.map((f) => f.ke + f.pe); // pe includes the spring's ½k·x²
     expect(Math.max(...e) - Math.min(...e)).toBeLessThan(1e-6);

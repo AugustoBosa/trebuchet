@@ -18,16 +18,16 @@ import { allSpecs, atOf, axleX, copyPart, hostLine, hosts, insert, isAdded, mach
 import { bom, sanitizePrices, type Line, type Prices } from './bom';
 import { createEditor } from './editor';
 import { drawField, drawFilm, drawRuler, film, timeOnField, type Film } from './film';
-import { gapOf, spreadOf } from './frame';
-import { bcp47, idioma, maiuscula, tr } from './i18n';
+import { spreadOf } from './frame';
+import { bcp47, idioma, tr } from './i18n';
 import { bodyName, br, LABELS, RANGES } from './labels';
-import { barMat, BAR_MATS } from './materials';
+import { addMats, barMat } from './materials';
 import { mountOptimizer } from './optimizer-ui';
 import { type Mechanism, type Vec } from './physics/model';
-import { initialState, simulate, type Result } from './physics/solver';
+import { frameAt, initialState, simulate, stillResult, type Result } from './physics/solver';
 import { build, defaults, defaultsFor, geometry, KINDS, type Kind, type Params } from './presets';
 import { anchorOf, drawMachine, flightPos, partAt, world, type Bounds, type View } from './render';
-import { presetSpecs, sketchSpecs, checksFor, mechToSketch, NEW_MAT, presetOwner, presetParts, sketchParts, type Checks, type Input, type Part, type Spec } from './parts';
+import { presetSpecs, sketchSpecs, checksFor, keepSpecs, mechToSketch, NEW_MAT, presetOwner, presetParts, sketchParts, type Checks, type Input, type Part, type Spec } from './parts';
 import { assess, byPart, type Assessment, type Mode, type Specs, barOf, partOf } from './structure';
 import { cockedOf, drawForces, stageAt, stressMap, type Stage, type StressMode } from './app/stress';
 import { simulateBreaking, type Break } from './physics/fracture';
@@ -57,7 +57,7 @@ const isFree = () => kindSel.value === 'free';
 const fail = (e: unknown) => ($('err').textContent = (e as Error).message);
 const editor = createEditor({
   canvas: machine, toolbar: $('tools'), panel: $('free-props'), status: $('free-status'),
-  onChange: () => (saveCurrent(design()), syncUndo(), fresh() || $('block').replaceChildren()), // old numbers don't belong to an edited sketch
+  onChange: () => (cancel3(), saveCurrent(design()), syncUndo(), fresh() || $('block').replaceChildren()), // old numbers don't belong to an edited sketch
   active: () => isFree(),
   onView: () => current && mode !== 'model' && ((current.b = editor.bounds()), drawAt(timeline.t)), // zoom while watching a shot
   hidden: () => hidden,
@@ -174,10 +174,11 @@ function restBox(m: Mechanism): Bounds {
   return { x0: x0 - pad, x1: x1 + pad, y0: -pad - 0.4 * head, y1: y1 + pad + head };
 }
 
+const machineNow = () => (isFree() ? compile(editor.get()) : assemble(kindSel.value as Kind, params, edits));
 function mechanismOrError(): Mechanism | undefined {
   $('err').textContent = '';
   try {
-    return isFree() ? compile(editor.get()) : assemble(kindSel.value as Kind, params, edits);
+    return machineNow();
   } catch (e) {
     fail(e);
   }
@@ -214,10 +215,6 @@ const planar = ({ loads: _, ...r }: Result3): Result => ({
   release: r.release && { ...r.release, p: [r.release.p[0], r.release.p[1]], v: [r.release.v[0], r.release.v[1]] },
   flight: r.flight.map((p) => [p[0], p[1]]),
 });
-const stillResult = (m: Mechanism): Result => ({
-  frames: [{ t: 0, q: initialState(m).q, ke: 0, pe: 0, kes: [], forces: [], speed: 0 }],
-  flight: [], range: 0, efficiency: 0, inputEnergy: 0, peakForce: [], dissipated: 0,
-});
 
 // 2D ↔ 3D: three.js loads on first use, so the 2D page doesn't pay for it
 let view3d: View3d | undefined;
@@ -249,7 +246,7 @@ function showView(on: boolean) {
   document.querySelectorAll<HTMLElement>('[data-view]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.view === '3d') === on)));
 }
 // how the 3D view looks: side, projection, style, cut
-const in3d = (f: (v: View3d) => void) => async () => { if (!is3d()) await setView(true); f(view3d!); };
+const in3d = (f: (v: View3d) => void) => async () => { if (!is3d()) await setView(true); if (view3d) f(view3d); };
 const press = (attr: string, v: string) => document.querySelectorAll<HTMLElement>(`[${attr}]`).forEach((b) => b.setAttribute('aria-pressed', String(b.getAttribute(attr) === v)));
 const setOrtho = (on: boolean) => in3d((v) => (v.setOrtho(on), press('data-proj', on ? 'ortho' : 'persp')));
 const setStyle3 = (s: 'real' | 'tech') => in3d((v) => (v.setStyle(s), press('data-style', s)));
@@ -285,13 +282,12 @@ function onPick3(p: [number, number, number]) {
     view3d?.setMarker(p, 0.01 * (bounds().x1 - bounds().x0));
     return void ($('node3d').textContent = tr('Clique no segundo ponto.', 'Click the second point.'));
   }
-  const sk = editor.get();
+  const sk = structuredClone(editor.get());
   const err = apply3(sk, tool3, p, first3);
   first3 = undefined;
   view3d?.setMarker(undefined);
   if (err) return void ($('node3d').textContent = err);
-  editor.set(sk, false); // indices may have changed (delete): reset the 2D editor's selection
-  saveCurrent(design());
+  editor.mutate(() => (Object.assign(editor.get(), sk), editor.select(undefined))); // undoable; indices may have changed (delete): nothing stays selected
   preview();
   $('node3d').textContent = tool3 === 'rod' || tool3 === 'rope' ? tr('Feito. Clique no primeiro ponto da próxima.', 'Done. Click the first point of the next one.') : tr('Feito. Clique de novo para outra.', 'Done. Click again for another.');
 }
@@ -308,10 +304,7 @@ async function exportModel(fmt: 'glb' | 'stl') {
   view3d.draw(m3, still3(m3), 0, bounds(), specsOf(m));
   const blob = await view3d.exportModel(fmt);
   redraw();
-  if (!blob) return;
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `${design().name}.${fmt}` });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  if (blob) download(`${design().name}.${fmt}`, blob);
 }
 
 function drawAt(t: number) {
@@ -327,7 +320,7 @@ function drawAt(t: number) {
   drawDock(t);
 }
 function stoneAt(t: number): Vec {
-  const st = stageAt(current!.stages, t), F = st.r.frames, dt = F.length > 1 ? F[1].t - F[0].t : 1, q = F[Math.min(F.length - 1, Math.round((t - st.t0) / dt))].q;
+  const st = stageAt(current!.stages, t), q = frameAt(st.r.frames, t - st.t0).q;
   return current!.r.release && t >= current!.r.release.t ? flightPos(current!.r, t) : [q[3 * st.m.projectile], q[3 * st.m.projectile + 1]];
 }
 function drawDock(t: number) {
@@ -615,7 +608,7 @@ function analyse() {
   openFea(part.title, () => bars.flatMap((k) => feaJob(m, loads, +k.slice(2), sp, by) ?? []).sort((a, b) => a.beam - b.beam)[0], by);
 }
 // --- documents: drawing sheet, cut drawings, comparison ---
-const still = () => { try { return isFree() ? compile(editor.get()) : assemble(kindSel.value as Kind, params, edits); } catch { return undefined; } };
+const still = () => { try { return machineNow(); } catch { return undefined; } };
 const linesOf = (m: Mechanism) => bom(m, specsOf(m), (key) => cardParts.find((p) => p.keys.includes(key))?.title);
 const cutOf = (all = false) => { const m = still(); return m ? pieces(m, specsOf(m), linesOf(m), all ? undefined : hlKeys) : []; };
 function saveDxf(one = false) {
@@ -631,6 +624,8 @@ const openSheet = mountSheet(() => {
 });
 const openCompare = mountCompare(design);
 const openMaterials = mountMaterials((id) => {
+  tried.clear(); // the sizes table was worked out with the old values
+  saveCurrent(design()); // the project carries its materials: a deleted one goes from it too
   if (id && onMat) onMat(id);
   else isFree() ? renderInspector() : run();
   onMat = undefined;
@@ -819,15 +814,14 @@ machine.addEventListener('pointerdown', (e) => {
   const rect = machine.getBoundingClientRect();
   const pt: Vec = [e.clientX - rect.left, e.clientY - rect.top];
   if (e.pointerType === 'touch') fingers.set(e.pointerId, pt);
-  if (!isFree() && fingers.size === 2) return (pan2 = dragHandle = undefined);
+  if (!isFree() && fingers.size === 2) return endDrag();
   const grab = () => ((pan2 = { x: e.clientX, y: e.clientY }), machine.setPointerCapture(e.pointerId));
   if (!isFree() && e.button === 1) return e.preventDefault(), grab();
   if (machine.dataset.mode === 'play') {
     // a click on a shot: the part where it is drawn at this instant
     if (!current || !playView) return;
     const st = stageAt(current.stages, timeline.t), { r, m } = st;
-    const dtF = r.frames.length > 1 ? r.frames[1].t - r.frames[0].t : 1;
-    const q = r.frames[Math.min(r.frames.length - 1, Math.round((timeline.t - st.t0) / dtF))].q;
+    const q = frameAt(r.frames, timeline.t - st.t0).q;
     const hit = partAt(m, q, playView.W(...pt), 8 / playView.s, frame2(), stageSpecs(st), hideKeys);
     const key = hit && presetOwner(m).get(hit);
     if (!key && !isFree()) grab(); // empty paper: drag it
@@ -869,11 +863,13 @@ machine.addEventListener('pointermove', (e) => {
   const m = mechanismOrError();
   if (m) dragHandle = handles(m).find((h) => h.label === dragHandle!.label); // geometry moved: refresh the handle's anchor
 });
-machine.addEventListener('pointercancel', () => (pan2 = undefined));
-machine.addEventListener('pointerup', () => {
+// let go, or cut short by a second finger: either way the machine has the new measure and needs a new shot
+function endDrag() {
   pan2 = undefined;
   if (dragHandle) (dragHandle = undefined), run();
-});
+}
+machine.addEventListener('pointercancel', endDrag);
+machine.addEventListener('pointerup', endDrag);
 
 function syncForm() {
   form.querySelectorAll<HTMLInputElement>('input').forEach((el) => {
@@ -905,8 +901,8 @@ function preview3d(v: View3d) {
     const sk = editor.get();
     const nodes = nodes3(sk);
     return v.setHandles(nodes.map((n) => ({ p: n.p, axes: 'xyz', label: n.label })), {
-      move: (i, p) => (moveNode(sk, nodes[i], p), preview()),
-      end: () => saveCurrent(design()),
+      move: (i, p) => (editor.drag(), moveNode(sk, nodes[i], p), preview()),
+      end: () => editor.dropped(),
       select: status,
     });
   }
@@ -938,6 +934,7 @@ function preview3d(v: View3d) {
 // Simulate the design on screen. play: show the shot from the start; otherwise (Model mode) only the numbers change.
 function run(play = mode !== 'model') {
   timeline.pause();
+  cancel3();
   view3d?.setHandles(undefined);
   view3d?.setScatter(undefined);
   if (!play) preview();
@@ -953,7 +950,7 @@ function run(play = mode !== 'model') {
   }
   saveCurrent(design());
   record();
-  const id = ++runId;
+  const id = runId;
   // modelling in 3D: the planar solver answers at once, and agrees with the 3D one unless something pushes sideways
   if (!is3d() || (!play && !Object.values(env3()).some(Boolean))) return show(play, m, simulate(m, { afterRelease: 1.5, loadEvery: 2 }));
   // the 3D view checks the structure with the planar shot's joint forces and the 3D solver's rod loads (they match in the
@@ -973,17 +970,25 @@ function run(play = mode !== 'model') {
   });
 }
 
-// One 3D shot at a time in a worker; asking for another while one runs drops the old one (its worker is terminated).
+// One 3D shot at a time in a worker. The design changed: the shot being computed no longer belongs to it, and its worker is terminated.
 let runId = 0;
 let simWorker: Worker | undefined;
 let simBusy = false;
+function cancel3() {
+  runId++;
+  if (!simBusy) return;
+  simWorker?.terminate();
+  simWorker = undefined;
+  simBusy = false;
+  $('node3d').textContent = '';
+}
+const error3 = (e: ErrorEvent) => new Error(`${tr('Erro no solver 3D', '3D solver error')}: ${e.message}`);
 function sim3(m3: Mechanism3): Promise<Result3> {
-  if (simBusy) simWorker?.terminate(), (simWorker = undefined);
   const w = (simWorker ??= new Worker(new URL('./sim3.worker.ts', import.meta.url), { type: 'module', name: idioma }));
   simBusy = true;
   return new Promise((resolve) => {
     w.onmessage = (e: MessageEvent<Result3>) => ((simBusy = false), resolve(e.data));
-    w.onerror = (e) => ((simBusy = false), ($('err').textContent = `${tr('Erro no solver 3D', '3D solver error')}: ${e.message}`));
+    w.onerror = (e) => (cancel3(), fail(error3(e)));
     w.postMessage({ m3, opts: { afterRelease: 1.5, loadEvery: 2 } });
   });
 }
@@ -991,21 +996,23 @@ function sim3(m3: Mechanism3): Promise<Result3> {
 // Many quick 3D shots split over a pool of workers (landing points only); the pool is dropped afterwards.
 function simBatch(m3s: Mechanism3[]): Promise<Result3[]> {
   const n = Math.min(m3s.length, Math.max(1, (navigator.hardwareConcurrency || 4) - 1));
-  const out: Result3[] = [];
+  const out: Result3[] = [], pool: Worker[] = [];
   let next = 0;
-  return new Promise((resolve) => {
+  return new Promise<Result3[]>((resolve, reject) => {
     let left = m3s.length;
     for (let k = 0; k < n; k++) {
       const w = new Worker(new URL('./sim3.worker.ts', import.meta.url), { type: 'module', name: idioma });
+      pool.push(w);
+      w.onerror = (e) => reject(error3(e));
       const feed = () => {
-        if (next >= m3s.length) return w.terminate();
+        if (next >= m3s.length) return;
         const i = next++;
-        w.onmessage = (e: MessageEvent<Result3>) => ((out[i] = e.data), --left ? feed() : (w.terminate(), resolve(out)));
+        w.onmessage = (e: MessageEvent<Result3>) => ((out[i] = e.data), --left ? feed() : resolve(out));
         w.postMessage({ m3: m3s[i], opts: { afterRelease: 0, frameEvery: 1e9 } });
       };
       feed();
     }
-  });
+  }).finally(() => pool.forEach((w) => w.terminate()));
 }
 
 // Dispersion: the same machine fired SHOTS times with small random changes; where it lands, and the 1σ/2σ ellipses.
@@ -1028,10 +1035,19 @@ async function dispersion() {
     return void ($('err').textContent = (err as Error).message);
   }
   const btn = $<HTMLButtonElement>('disp3d');
+  const id = runId, wait = tr('Dispersão: {n} tiros…', 'Dispersion: {n} shots…', { n: SHOTS });
   btn.disabled = true;
-  $('node3d').textContent = tr('Dispersão: {n} tiros…', 'Dispersion: {n} shots…', { n: SHOTS });
-  const rs = await simBatch(m3s);
-  btn.disabled = false;
+  note(wait);
+  let rs: Result3[];
+  try {
+    rs = await simBatch(m3s);
+  } catch (err) {
+    return void fail(err);
+  } finally {
+    btn.disabled = false;
+    if ($('node3d').textContent === wait) note('');
+  }
+  if (id !== runId) return; // the design changed meanwhile
   const ok = rs.filter((r) => !r.error && r.release);
   if (ok.length < 3) return void ($('node3d').textContent = tr('Dispersão: tiros demais falharam com essas variações.', 'Dispersion: too many shots failed with these variations.'));
   const pts = ok.map((r): [number, number] => [r.range, r.lateral]);
@@ -1163,13 +1179,7 @@ function toFree() {
   const m = mechanismOrError();
   if (!m) return;
   const sk = toSketch(m, { troughMu: params.troughMu });
-  const arm = (m.joints[m.axle] as { a: number }).a; // bodies keep their order; find the sling rope and the ground axle
-  if (spec.arm) sk.bodies[arm].spec = { ...spec.arm };
-  for (const a of edits.added) for (const [k, id] of presetOwner(m)) if (id === a.id && k[0] === 'b' && a.kind === 'bar') sk.bodies[+k.slice(2)].spec = { ...a.spec };
-  const slingJ = sk.joints.find((j) => j.kind === 'rope' && (j.a === m.projectile || j.b === m.projectile));
-  if (spec.sling && slingJ) slingJ.spec = { ...spec.sling };
-  const axleJ = sk.joints.find((j) => j.kind === 'pin' && j.b === 'ground' && j.a === arm);
-  if (spec.axle && axleJ) axleJ.spec = { ...spec.axle };
+  keepSpecs(sk, m, specsOf(m));
   hidden.clear();
   editor.set(sk);
   kindSel.value = 'free';
@@ -1192,6 +1202,7 @@ function refreshSaved() {
   $('saved').innerHTML = `<option value="">${tr('Projetos salvos…', 'Saved projects…')}</option>` + listDesigns().map((d) => `<option>${esc(d.name)}</option>`).join('');
 }
 function load(d: Design) {
+  if (!restoring) addMats(d.mats); // undoing doesn't bring back a deleted material
   kindSel.value = d.kind;
   Object.assign(params, d.params);
   spec = d.spec ?? {};
@@ -1212,7 +1223,7 @@ function load(d: Design) {
 const note = (t: string) => ($('node3d').textContent = t); // one line at the foot of the drawing
 function save() {
   if (!$<HTMLInputElement>('name').value) return $('file-menu').showPopover(), $('name').focus();
-  saveDesign(design());
+  if (!saveDesign(design())) return closeMenu(), note(tr('Este navegador não deixou gravar o projeto. Use Exportar JSON para não perdê-lo.', 'This browser did not let the project be saved. Use Export JSON so as not to lose it.'));
   refreshSaved();
   note(tr('Projeto "{nome}" salvo neste navegador.', 'Project "{nome}" saved in this browser.', { nome: design().name }));
   closeMenu();
@@ -1357,7 +1368,9 @@ let linkErr = '';
 if (location.hash.startsWith('#d=')) {
   try {
     linked = decodeDesign(location.hash.slice(3));
-    // opening it replaces the browser's current design: ask first when that one is different
+    // opening it replaces the browser's current design: ask first when that one is different and not among the saved ones
+    const same = (d: Design) => JSON.stringify(d) === JSON.stringify(saved);
+    if (saved && !same(linked) && !listDesigns().some(same) && !confirm(tr('Este link traz o projeto "{novo}". Abrir substitui o projeto atual deste navegador ("{atual}"), que não está salvo. Continuar?', 'This link brings the project "{novo}". Opening it replaces this browser\'s current project ("{atual}"), which is not saved. Continue?', { novo: linked.name, atual: saved.name }))) linked = undefined;
   } catch {
     linkErr = tr('O link do projeto está quebrado ou incompleto.', "The project's link is broken or incomplete.");
   }

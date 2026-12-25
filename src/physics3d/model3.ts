@@ -27,7 +27,7 @@ export type Joint3 = { gone?: true } & (
   | { kind: 'roller'; a: number; at: V3; n: V3; mu?: number } // n: the rod face's outward normal, a's frame; mu = Crr
   | Cam3);
 
-export interface Cam3 {
+interface Cam3 {
   kind: 'cam';
   a: number;
   b: number;

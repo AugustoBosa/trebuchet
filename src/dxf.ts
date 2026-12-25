@@ -7,7 +7,7 @@ import type { Mechanism } from './physics/model';
 import { lookOf, outline, type SpecOf } from './solids';
 import type { PartSpec } from './materials';
 
-export interface Piece { name: string; qty: number; L: number; sec: PartSpec; mat: string; holes: { x: number; y: number; r?: number }[] } // m; r unknown: only the center is marked
+interface Piece { name: string; qty: number; L: number; sec: PartSpec; mat: string; holes: { x: number; y: number; r?: number }[] } // m; r unknown: only the center is marked
 
 // lines of the parts list that are bars; same-named ones with different holes are drawn apart
 export function pieces(m: Mechanism, specs: SpecOf, lines: Line[], only?: Set<string>): Piece[] {

@@ -10,7 +10,6 @@ import type { Params } from './presets';
 // ponytail: the beam's cross-section taper and the machine frame's mass (fixed, so irrelevant) are folded into the
 // arm's mass and inertia; rods are drawn centered on their center of mass, so a few cm off where the part really is.
 const FT = 0.3048, IN = 0.0254, LB = 0.45359, PINE = 521;
-const rot = (a: number): Vec => [Math.cos(a), Math.sin(a)];
 const at = (p: Vec, a: number, r: number): Vec => [p[0] + r * Math.cos(a), p[1] + r * Math.sin(a)];
 const sub = (a: Vec, b: Vec): Vec => [a[0] - b[0], a[1] - b[1]];
 const len = (a: Vec) => Math.hypot(a[0], a[1]);
@@ -30,7 +29,7 @@ function merge(parts: Part[]): Part {
   return { m, c, I: parts.reduce((s, p) => s + p.I + p.m * len(sub(p.c, c)) ** 2, 0) };
 }
 
-export const FIFFER = {
+const FIFFER = {
   link_sum: 5.587 * FT, hanger: [11.38508 * FT, -2 * FT] as Vec, hinge: [(8 / 12) * FT, -4 * FT] as Vec,
   ramp: 11 * FT, omega: (10 * Math.PI) / 180, drop: 5 * FT, cwArm: 10.41 * FT,
   cwInertia4581: 3.516e6 * LB * IN * IN, // kg·m² for 4581 lb (lb·in² read as in the inventors' code)
@@ -61,7 +60,6 @@ export function buildFiffer(p: Params, x: { slingLB?: number; pinLB?: number; ti
   const a = len(restKnee) / 2, f = len(knee) / 2, e = f / a;
   const connL = (a * (1 - e * e)) / (1 - e * Math.cos(ang([-knee[0], -knee[1]]) - upperAng));
   const shortEnd = at(knee, upperAng, connL);
-  const shortL = len(shortEnd);
   const beta = Math.PI + alpha - ang(shortEnd);
 
   // ---- parts, in the inventors' world; shifted up so the slide is at y = 0 (pumpkin center at its radius) ----

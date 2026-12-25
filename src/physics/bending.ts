@@ -11,7 +11,7 @@ import { G, type Joint, type Mechanism, type Vec } from './model';
 export const SECTIONS = 41;
 
 // where a joint grips body b, in b's frame (undefined: it doesn't touch b)
-export function anchor(m: Mechanism, s: State, j: Joint, b: number): Vec | undefined {
+export function anchor(s: State, j: Joint, b: number): Vec | undefined {
   const local = (w: Vec): Vec => { // world point → b's frame, projected onto the rod's line
     const i = 3 * b, c = Math.cos(s.q[i + 2]), sn = Math.sin(s.q[i + 2]);
     return [c * (w[0] - s.q[i]) + sn * (w[1] - s.q[i + 1]), 0];
@@ -48,7 +48,7 @@ export function rodLoads(m: Mechanism, s: State, active: boolean[], a: Float64Ar
   };
   m.joints.forEach((j, ji) => {
     if (!active[ji] || !lambda[ji].length) return;
-    const loc = anchor(m, s, j, b);
+    const loc = anchor(s, j, b);
     if (!loc) return;
     const F: Vec = [0, 0];
     let tau = 0;
@@ -72,7 +72,7 @@ export function rodLoads(m: Mechanism, s: State, active: boolean[], a: Float64Ar
   for (const f of m.flex ?? []) {
     if (f.a !== b && f.b !== b) continue;
     const t = f.k * (s.q[3 * f.a + 2] - s.q[3 * f.b + 2] - f.angle), h = m.joints.find((j) => 'b' in j && ((j.a === f.a && j.b === f.b) || (j.a === f.b && j.b === f.a)));
-    const loc = h && anchor(m, s, h, b);
+    const loc = h && anchor(s, h, b);
     if (loc) add(loc, [0, 0], f.a === b ? -t : t);
   }
   const ga: Vec = [-a[i], -G - a[i + 1]]; // g − a_c

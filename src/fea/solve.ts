@@ -3,7 +3,7 @@
 // ordered along the bar, has a thin profile that Cholesky factors in about a second.
 import { meshBar, REF, type Bar, type Mesh } from './mesh';
 
-export interface Elastic { E: [number, number, number]; G: [number, number, number]; nu: [number, number, number] } // x y z; xy yz zx; xy yz xz
+interface Elastic { E: [number, number, number]; G: [number, number, number]; nu: [number, number, number] } // x y z; xy yz zx; xy yz xz
 // von Mises against `metal`, or Tsai-Hill for wood: along the grain, across it (tension, compression), shear
 export type Limits = { metal: number } | { X: number; Yt: number; Yc: number; S: number };
 // a slice of the bar with the force and couple acting on it (at its middle), bar axes

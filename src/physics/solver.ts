@@ -55,7 +55,7 @@ const V_SLIP = 0.01; // m/s or rad/s: tanh smooths Coulomb's sign() so the integ
 // ponytail: no stiction (tanh-regularized sign; measured ≤ 0.019 % effect on every preset at 10× sharper)
 // Did a friction direction move? (the first `rowsOf(j)` multipliers of each friction joint, as a vector: a journal's
 // reaction, a two-sided track's normal): turned by more than ~2.5°, flipped, or appeared.
-export function frictionDirsChanged<J>(joints: J[], active: boolean[], dirs: number[][], cur: number[][], rowsOf: (j: J) => number) {
+function frictionDirsChanged<J>(joints: J[], active: boolean[], dirs: number[][], cur: number[][], rowsOf: (j: J) => number) {
   return joints.some((j, ji) => {
     const n = rowsOf(j);
     if (!n || !active[ji]) return false;
@@ -362,6 +362,13 @@ export interface Frame {
   speed: number; // projectile
 }
 
+// the frame on screen t seconds in
+export const frameAt = <F extends { t: number }>(frames: F[], t: number): F => frames[Math.min(frames.length - 1, Math.round(t / (frames.length > 1 ? frames[1].t - frames[0].t : 1)))];
+// a machine standing in its cocked pose, for the drawings that take a shot
+export const stillResult = (m: Mechanism): Result => ({
+  frames: [{ t: 0, q: initialState(m).q, ke: 0, pe: 0, kes: [], forces: [], speed: 0 }],
+  flight: [], range: 0, efficiency: 0, inputEnergy: 0, peakForce: [], dissipated: 0,
+});
 export interface Result {
   frames: Frame[];
   release?: { t: number; p: Vec; v: Vec; speed: number; angle: number };
@@ -429,7 +436,7 @@ export function simulate(
       frames.push({ t, q: s.q.slice(), ...energy(m, s), forces, speed: Math.hypot(s.v[P], s.v[P + 1]) });
       const bend = !res.release && arm !== undefined ? bendingPeak(m, s, active, a1, lambda, arm) : undefined;
       if (bend && bend.moment > (res.peakBending?.moment ?? 0)) {
-        const ax = anchor(m, s, m.joints[m.axle], arm!)?.[0] ?? 0, sl = anchor(m, s, m.joints[m.sling], arm!)?.[0] ?? ax + 1;
+        const ax = anchor(s, m.joints[m.axle], arm!)?.[0] ?? 0, sl = anchor(s, m.joints[m.sling], arm!)?.[0] ?? ax + 1;
         res.peakBending = { moment: bend.moment, fromAxle: Math.abs(bend.x - ax), long: (bend.x - ax) * (sl - ax) > 0, t };
       }
     }

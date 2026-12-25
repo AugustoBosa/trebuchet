@@ -13,6 +13,7 @@ import { CUBE, cwLook, lookOf, massLook, ropeLook, squareOf, type Look, type Spe
 import { createCube, createStage, type Style3 } from './stage3d';
 import { barMat, hasSection } from './materials';
 import { camRope } from './physics/constraints';
+import { frameAt } from './physics/solver';
 import { twist } from './physics3d/constraints3';
 import { add, rotate, type BodyRef, type Mechanism3, type V3 } from './physics3d/model3';
 import { frameMembers, gapOf } from './frame';
@@ -27,8 +28,8 @@ const home = (box: THREE.Box3) => DIR.clone().multiplyScalar(1.6 * box.getSize(n
 const FOV = 40, HALF = Math.tan((FOV * Math.PI) / 360);
 const world = (q: Float64Array, b: BodyRef, local: V3): V3 => (b === 'ground' ? local : add([q[7 * b], q[7 * b + 1], q[7 * b + 2]], rotate(q, 7 * b + 3, local)));
 // a draggable point of the design; axes = which world axes the gizmo offers ('xy', 'z', 'xyz')
-export interface Handle3 { p: V3; axes: string; label: string }
-export interface HandleEvents { move: (i: number, p: V3) => void; end: () => void; select?: (label: string | undefined) => void }
+interface Handle3 { p: V3; axes: string; label: string }
+interface HandleEvents { move: (i: number, p: V3) => void; end: () => void; select?: (label: string | undefined) => void }
 
 const flightPos = (r: Result3, t: number) => r.flight[Math.min(r.flight.length - 1, Math.round((t - r.release!.t) / 1e-3))];
 
@@ -551,8 +552,7 @@ export function createView3d(canvas: HTMLCanvasElement) {
         placeCut();
         paint();
       }
-      const dtF = r.frames.length > 1 ? r.frames[1].t - r.frames[0].t : 1;
-      shown = { q: r.frames[Math.min(r.frames.length - 1, Math.round(t / dtF))].q, t };
+      shown = { q: frameAt(r.frames, t).q, t };
       built.update(shown.q, t);
       const now = !!broken && t >= broken.t - 1e-9;
       if (now !== showBroken) (showBroken = now), paint();

@@ -1,10 +1,9 @@
-import { css, fitCanvas, FONT } from './charts';
+import { css, fitCanvas } from './charts';
 import { axleEnds, frameMembers, gapOf } from './frame';
-import { br } from './labels';
 import type { PartSpec } from './materials';
 import { camRope } from './physics/constraints';
 import type { Mechanism, Vec } from './physics/model';
-import type { Result } from './physics/solver';
+import { frameAt, type Result } from './physics/solver';
 import { CUBE, cwLook, lookOf, type Finish, type Look, type SpecOf, heat } from './solids';
 
 export interface Bounds {
@@ -109,7 +108,7 @@ export function drawBox(g: CanvasRenderingContext2D, v: View, c: Vec, angle: num
   outlined(g, ([[-s, s], [s, s], [s, -s], [-s, -s]] as Vec[]).map(([x, y]) => v.P([c[0] + ca * x - sa * y, c[1] + sa * x + ca * y])), cwLook(mass, rad), edge, width);
 }
 // an applied load: an arrow of fixed length whose head touches the point it pushes
-export const ARROW = 46; // px
+const ARROW = 46; // px
 export function drawArrow(g: CanvasRenderingContext2D, v: View, p: Vec, F: Vec, color: string, width = 2) {
   const [x, y] = v.P(p), n = Math.hypot(...F) || 1, u: Vec = [F[0] / n, -F[1] / n];
   g.strokeStyle = g.fillStyle = color;
@@ -160,8 +159,7 @@ export function drawMachine(c: HTMLCanvasElement, m: Mechanism, r: Result, t: nu
   if (under) under(g, v, w, h);
   else drawGround(g, v, w, muted);
   g.lineCap = 'round';
-  const dtF = r.frames.length > 1 ? r.frames[1].t - r.frames[0].t : 1;
-  const f = r.frames[Math.min(r.frames.length - 1, Math.round(t / dtF))];
+  const f = frameAt(r.frames, t);
   m.joints.forEach((j, ji) => {
     const k = `j:${ji}`, fk = `f:${ji}`;
     if (j.kind === 'pin' && j.b === 'ground' && !hide?.has(fk)) for (const [a, b, i] of frameLines(j.pb, specs?.(k, 'frame'), ji === m.axle)) drawBar(g, v, a, b, look(k, 'frame'), tint(fk, ink), wide(fk, 1), stress?.get(`${fk}:${i}`));

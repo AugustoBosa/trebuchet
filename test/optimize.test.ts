@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { armSplitRange, axlePeak, bestRelease, distinctOptima, evaluate, latinHypercube, minCounterweight, nelderMead, paramMapper, seeded, shownValue } from '../src/optimize';
+import { armSplitRange, axlePeak, bestRelease, distinctOptima, evaluate, latinHypercube, minCounterweight, nelderMead, paramMapper, seeded, shownValue, sweepSpan } from '../src/optimize';
 import { simulate } from '../src/physics/solver';
 import { build, defaults } from '../src/presets';
 
@@ -115,6 +115,9 @@ describe('contrapeso mínimo para o alvo', () => {
     expect(evaluate('hinged', { ...base, cwMass: cw }, 'range')).toBeGreaterThanOrEqual(target);
     expect(evaluate('hinged', { ...base, cwMass: cw * 0.98 }, 'range')).toBeLessThan(target);
     expect(minCounterweight('hinged', base, 1e6)).toBeUndefined();
+    const env = { pinOffset: 0, aimDeg: 0, windX: 0, windZ: 25 }, side = minCounterweight('hinged', base, target, env)!;
+    expect(evaluate('hinged', { ...base, cwMass: side }, 'range', env)).toBeGreaterThanOrEqual(target);
+    expect(sweepSpan('slingMass', 0)[1]).toBeGreaterThan(0); // a value of 0 still gets a span to sweep
   });
 });
 

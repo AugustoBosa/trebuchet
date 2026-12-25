@@ -698,8 +698,6 @@ export default {
   "Click the other end of the rope.": "Klicke auf das andere Ende des Seils.",
   "Nothing here to delete.": "Hier gibt es nichts zu löschen.",
   "This file is not a valid trebuchet design": "Diese Datei ist kein gültiger Trebuchet-Entwurf",
-  "Rupture (mean values)": "Bruch (Mittelwerte)",
-  "Design (NBR 7190 / NBR 8800)": "Bemessung (NBR 7190 / NBR 8800)",
   "{a} against {b}": "{a} gegen {b}",
   "{n} against the Euler load {P}": "{n} gegen die Eulerlast {P}",
   "{peca}: bending + axial": "{peca}: Biegung + Normalkraft",
@@ -1045,4 +1043,7 @@ export default {
   "What to change first, and why.": "Was du zuerst ändern solltest, und warum.",
   "Understanding the physics": "Die Physik verstehen",
   "From the lever to the equations.": "Vom Hebel zu den Gleichungen.",
+  "This link brings the project \"{novo}\". Opening it replaces this browser's current project (\"{atual}\"), which is not saved. Continue?": "Dieser Link enthält das Projekt „{novo}“. Beim Öffnen ersetzt es das aktuelle Projekt dieses Browsers („{atual}“), das nicht gespeichert ist. Fortfahren?",
+  "This browser did not let the project be saved. Use Export JSON so as not to lose it.": "Dieser Browser konnte das Projekt nicht speichern. Nutze „JSON exportieren“, um es nicht zu verlieren.",
+  "This browser could not open the 3D view, where the result is shown.": "Dieser Browser konnte die 3D-Ansicht nicht öffnen, in der das Ergebnis erscheint.",
 } as Record<string, string>

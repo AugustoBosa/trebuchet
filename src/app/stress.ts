@@ -52,13 +52,13 @@ export function drawForces(els: HTMLCanvasElement[], stages: Stage[], t: number,
   const last = q.length - 1, k = Math.min(last, Math.round(t / ((st.r.loads![1]?.t ?? 1) - st.r.loads![0].t || 1)));
   const now = what === 'cocked' ? cockedOf(st.m)?.S.rods[b] ?? q[0] : q[k], x = Array.from(now.x, (v) => v - now.x[0]);
   const arm = (st.m.joints[st.m.axle] as { a: number }).a === b, s0 = { q: st.r.loads![0].q, v: st.r.loads![0].q };
-  const ax = arm ? (anchor(st.m, s0, st.m.joints[st.m.axle], b)?.[0] ?? 0) - now.x[0] : undefined;
+  const ax = arm ? (anchor(s0, st.m.joints[st.m.axle], b)?.[0] ?? 0) - now.x[0] : undefined;
   const list: [('N' | 'V' | 'M'), string, string][] = [['N', tr('Força normal N (+ tração)', 'Axial force N (+ tension)'), 'kN'], ['V', tr('Força cortante V', 'Shear force V'), 'kN'], ['M', tr('Momento fletor M', 'Bending moment M'), 'kN·m']];
   list.forEach(([f, title, unit], i) => {
     const env = (pick: (...v: number[]) => number) => x.map((_, j) => q.reduce((m, S) => pick(m, S[f][j]), q[0][f][j]) / 1000);
     const spec: ChartSpec = { title, unit, t: x, xUnit: 'm', ...(ax === undefined ? {} : { marker: ax, markerLabel: tr('eixo', 'axle') }), series: [
       { label: tr('máximo', 'highest'), color: css('--series-2'), values: env(Math.max) }, { label: tr('mínimo', 'lowest'), color: css('--series-3'), values: env(Math.min) },
-      { label: what === 'cocked' ? tr('armada', 'cocked') : `t = ${br(q === undefined ? 0 : st.r.loads![k].t, 2)} s`, color: css('--series-1'), values: Array.from(now[f], (v) => v / 1000) }] };
+      { label: what === 'cocked' ? tr('armada', 'cocked') : `t = ${br(st.r.loads![k].t, 2)} s`, color: css('--series-1'), values: Array.from(now[f], (v) => v / 1000) }] };
     drawChart(els[i], spec);
   });
 }

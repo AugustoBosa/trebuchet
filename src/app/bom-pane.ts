@@ -4,8 +4,8 @@ import { tr } from '../i18n';
 import { br } from '../labels';
 import { esc } from './tree';
 
-export const HEAD = () => [tr('Peça', 'Part'), tr('Qtd.', 'Qty'), tr('Corte (m)', 'Cut (m)'), tr('Seção', 'Section'), tr('Material', 'Material'), tr('Massa (kg)', 'Mass (kg)')];
-export const totals = (lines: Line[], prices: Prices) => ({
+const HEAD = () => [tr('Peça', 'Part'), tr('Qtd.', 'Qty'), tr('Corte (m)', 'Cut (m)'), tr('Seção', 'Section'), tr('Material', 'Material'), tr('Massa (kg)', 'Mass (kg)')];
+const totals = (lines: Line[], prices: Prices) => ({
   mass: lines.reduce((s, l) => s + (l.mass ?? 0), 0),
   cost: lines.reduce((s, l) => s + (costOf(l, prices[l.key]) ?? 0), 0),
   missing: lines.filter((l) => costOf(l, prices[l.key]) === undefined).length,

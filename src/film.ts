@@ -1,10 +1,10 @@
 // The shot as one picture: ghosts of the machine at equal times, the stone's path, a ruler on the ground and a 2 m
 // pole for scale. Drawn under the machine (drawMachine's `under`); the front page and the Simulate mode share it.
-import { css, fitCanvas, FONT } from './charts';
+import { css, fitCanvas, FONT, niceStep } from './charts';
 import { tr } from './i18n';
 import { br } from './labels';
 import type { Mechanism, Vec } from './physics/model';
-import type { Result } from './physics/solver';
+import { frameAt, type Result } from './physics/solver';
 import { world, type Bounds, type View } from './render';
 
 interface Stretch { m: Mechanism; r: Result; t0: number } // the shot, or one more for each break
@@ -27,8 +27,7 @@ export function film(stretches: Stretch[], last: Result): Film {
       for (const e of [p, ...line(f.q).flat(), ...(m.counterweight === undefined ? [] : [[f.q[3 * m.counterweight], f.q[3 * m.counterweight + 1]] as Vec])]) xs.push(e[0]), ys.push(e[1]);
     });
     for (let i = ghosts.length + 1; i <= COUNT && (end * i) / COUNT <= until + 1e-9; i++) {
-      const t = (end * i) / COUNT, dt = r.frames.length > 1 ? r.frames[1].t - r.frames[0].t : 1;
-      const q = r.frames[Math.min(r.frames.length - 1, Math.round((t - t0) / dt))].q;
+      const t = (end * i) / COUNT, q = frameAt(r.frames, t - t0).q;
       ghosts.push({ t, rods: line(q), stone: [q[3 * m.projectile], q[3 * m.projectile + 1]],
         ropes: m.joints.flatMap((j) => (j.kind === 'rope' && !j.gone || ((j.kind === 'pin' || j.kind === 'weld') && j.b !== 'ground' && (j.pa[0] || j.pa[1]) && m.bodies[j.a].shape.kind === 'disk') ? [[world(q, j.a, j.kind === 'rope' ? j.pa : [0, 0]), j.b === 'ground' ? (j.pb as Vec) : world(q, j.b as number, j.pb)] as [Vec, Vec]] : [])) });
     }
@@ -40,10 +39,9 @@ export function film(stretches: Stretch[], last: Result): Film {
 }
 
 // 1, 2 or 5 × 10ⁿ
-const nice = (v: number) => { const p = 10 ** Math.floor(Math.log10(v)); return [1, 2, 5, 10].map((k) => k * p).find((s) => s >= v)!; };
 // the ground as a ruler: a tick every fifth of a labelled step
 export function drawRuler(g: CanvasRenderingContext2D, v: View, w: number, room = 95) {
-  const y = v.P([0, 0])[1], big = nice(room / v.s), small = big / 5, [a, b] = [v.W(0, 0)[0], v.W(w, 0)[0]];
+  const y = v.P([0, 0])[1], big = niceStep(room / v.s), small = big / 5, [a, b] = [v.W(0, 0)[0], v.W(w, 0)[0]];
   g.save();
   g.fillStyle = css('--ink');
   g.fillRect(0, y - 1, w, 2.5);

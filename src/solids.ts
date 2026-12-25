@@ -11,7 +11,7 @@ export interface Look {
 // parts drawn under another part's key: a ground axle also draws its frame, a drum its pulley tower
 export type Role = 'frame' | 'tower';
 export type SpecOf = (key: string, role?: Role) => PartSpec | undefined;
-export type LookOf = (key: string, role?: Role) => Look;
+type LookOf = (key: string, role?: Role) => Look;
 
 // sections assumed until one is chosen (the part card shows the same ones)
 export const squareOf = (mass: number, rho: number, L: number): PartSpec => {

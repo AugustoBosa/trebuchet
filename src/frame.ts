@@ -4,8 +4,8 @@ import type { PartSpec } from './materials';
 
 export type P3 = [number, number, number];
 export type Role = 'leg' | 'tie' | 'brace' | 'sill' | 'cross';
-export interface Member { role: Role; a: P3; b: P3 }
-export const SPREAD = 0.5, GAP = 0.5; // of the axle's height: each foot's distance from the axle's foot; between the two A-frames
+interface Member { role: Role; a: P3; b: P3 }
+const SPREAD = 0.5, GAP = 0.5; // of the axle's height: each foot's distance from the axle's foot; between the two A-frames
 export const spreadOf = (s: PartSpec | undefined) => s?.spread ?? SPREAD;
 export const gapOf = (s: PartSpec | undefined) => s?.gap ?? GAP;
 

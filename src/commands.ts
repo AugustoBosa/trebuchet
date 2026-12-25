@@ -1,4 +1,5 @@
 // One list of what the app can do. Buttons marked data-cmd run an entry from it, and Ctrl+K searches it.
+import { esc } from './app/tree';
 import { tr } from './i18n';
 
 export interface Command {
@@ -36,7 +37,6 @@ export function mountCommands(fixed: Command[], dynamic: () => Command[]) {
 
   const dlg = $<HTMLDialogElement>('palette'), q = $<HTMLInputElement>('palette-q'), ul = $('palette-list');
   let shown: Command[] = [], all: Command[] = [], at = 0;
-  const esc = (t: string) => t.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
   function list() {
     shown = search(all, q.value).slice(0, 60);
     ul.innerHTML = shown.map((c, i) => `<li role="option" id="cmd-${i}" data-i="${i}" aria-selected="${i === at}"><span>${esc(c.label)}</span><small>${esc(c.group)}</small>${c.key ? `<kbd>${c.key}</kbd>` : ''}</li>`).join('')

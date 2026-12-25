@@ -71,7 +71,7 @@ export function createStage(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
 }
 
 // --- view cube: turns with the camera; a click on a face looks at the machine from that side
-export const CUBE_PX = 96;
+const CUBE_PX = 96;
 export function createCube() {
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 20);

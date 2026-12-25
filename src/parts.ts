@@ -47,7 +47,7 @@ export function sketchSpecs(sk: Sketch): SpecOf {
   };
 }
 
-export type Status = 'ok' | 'warn' | 'fail';
+type Status = 'ok' | 'warn' | 'fail';
 // ok from 2 (bars, pins); ropes from 5: knots and splices take about half of the breaking load
 export const statusOf = (fs: number, okAt = 2): Status => (fs >= okAt ? 'ok' : fs >= 1 ? 'warn' : 'fail');
 const statusText = (s: Status, okAt: number) => ({ ok: `ok (≥ ${okAt})`, warn: `${tr('atenção', 'caution')} (1–${okAt})`, fail: tr('falha (< 1)', 'fails (< 1)') })[s];
@@ -69,11 +69,6 @@ const sel = (m: Record<string, { label: string }>): [string, string][] => Object
 const clampP = (f: keyof Params, v: number) => Math.min(RANGES[f][1], Math.max(RANGES[f][0], v));
 
 // --- checks shared by presets and free designs ---
-export function barCheck(moment: number, b: number, h: number, f: number) {
-  const W = (b * h * h) / 6; // rectangle bent in its depth h (the plane of the throw)
-  const sigma = moment / W;
-  return { W, sigma, fs: f / sigma };
-}
 export function ropeCheck(force: number, d: number, su: number) {
   const breaking = (su * Math.PI * d * d) / 4;
   return { breaking, fs: breaking / force };
@@ -199,7 +194,7 @@ const JOINT_NAME: Record<string, string> = {
 
 // ===================================================================================================== presets
 // a: the shot's structural checks under both criteria; computed here from r.loads when not given
-export interface PresetCtx { kind: Kind; p: Params; spec: Spec; m: Mechanism; r?: Result; a?: Checks; edits?: Edits }
+interface PresetCtx { kind: Kind; p: Params; spec: Spec; m: Mechanism; r?: Result; a?: Checks; edits?: Edits }
 export const checksFor = (m: Mechanism, r: Result | undefined, spec: Specs): Checks | undefined =>
   r?.loads?.length ? { rupture: assess(m, r, spec, 'rupture'), design: assess(m, r, spec, 'design') } : undefined;
 
@@ -419,6 +414,21 @@ export function mechToSketch(sk: Sketch, key: string): string | undefined {
   return i < 0 ? undefined : `j:${i}`; // the projectile's regenerated trough has no sketch joint
 }
 
+// A machine copied to the free editor keeps the materials and sections of its parts. toSketch() keeps the order of bodies and
+// joints, leaves the projectile's trough out and draws the hanger of a hinged mass as a bar of its own.
+export function keepSpecs(sk: Sketch, m: Mechanism, at: SpecOf) {
+  const n = m.bodies.length, put = (o: { spec?: PartSpec }, s: PartSpec | undefined) => s && (o.spec = { ...o.spec, ...s });
+  m.bodies.forEach((_, i) => sk.bodies[i].kind === 'rod' && put(sk.bodies[i], at(`b:${i}`)));
+  let k = 0;
+  m.joints.forEach((j, i) => {
+    if (j.kind === 'floor' && j.a === m.projectile) return;
+    const to = sk.joints[k++], key = `j:${i}`, hanger = [to.a, 'b' in to ? to.b : undefined].find((b) => typeof b === 'number' && b >= n) as number | undefined;
+    if (['pin', 'weld', 'rope', 'cam'].includes(j.kind)) put(hanger === undefined ? to : sk.bodies[hanger], at(key));
+    const frame = j.kind === 'cam' ? at(key, 'tower') : j.kind === 'pin' && j.b === 'ground' ? at(key, 'frame') : undefined;
+    if (frame) to.frame = { ...frame };
+  });
+}
+
 // which sketch part every key of its mechanism belongs to (compile() puts it in Mechanism.own)
 export function sketchOwner(sk: Sketch, m: Mechanism): Map<string, string> {
   const own = new Map(m.bodies.map((_, i) => [`b:${i}`, `b:${i}`]));
@@ -431,11 +441,11 @@ export function sketchOwner(sk: Sketch, m: Mechanism): Map<string, string> {
   return own;
 }
 
-export interface FreeCtx { sk: Sketch; m?: Mechanism; r?: Result; a?: Checks }
+interface FreeCtx { sk: Sketch; m?: Mechanism; r?: Result; a?: Checks }
 const len = (a: Vec, b: Vec) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 // the card of one sketch part (key b:i or j:i of the sketch)
-export function sketchPart(c: FreeCtx, key: string): Part | undefined {
+function sketchPart(c: FreeCtx, key: string): Part | undefined {
   const { sk, m, r } = c;
   const i = +key.slice(2), checks = checkRows(c.a, key);
   const num = (label: string, value: number, set: (v: number) => void, o: { min?: number; step?: number; unit?: string; hint?: string } = {}): Row =>
