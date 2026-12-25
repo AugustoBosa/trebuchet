@@ -15,7 +15,13 @@ CHANGELOG.md
 .impeccable/
 .obsidian/
 graphify-out/
-docs/
+/docs/*
+!/docs/TECHNICAL*.md
+!/docs/img/
 wiki/
 workflow/
 atalhos/
+
+# interno (não publicar)
+AGENTS.md
+.graphifyignore
